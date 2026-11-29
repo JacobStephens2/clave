@@ -85,11 +85,19 @@ export function attachGameSockets(server: Server, rooms: RoomManager): WebSocket
   sockets.on("connection", (socket) => {
     const client = clients.get(socket);
     if (!client) return socket.close(4401, "Seat credentials missing");
-    // `ws` emits `error` and closes with 1009 when a frame exceeds maxPayload.
-    // Leaving that error unhandled would take down the process.
+    // `ws` starts closing this socket before it emits `error` (1009 over
+    // maxPayload, 1007 on invalid UTF-8, and so on). Never throw from this
+    // listener: that skips the `close` cleanup below and, with no
+    // uncaughtException handler, one malformed frame would take down every
+    // room. Length closes are the cap working as intended; report the rest.
     socket.on("error", (error: Error) => {
-      if ("code" in error && error.code === "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH") return;
-      throw error;
+      if (
+        "code" in error &&
+        (error.code === "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH" ||
+          error.code === "WS_ERR_UNSUPPORTED_DATA_PAYLOAD_LENGTH")
+      )
+        return;
+      console.error(`[clave] seat socket error in room ${client.code}: ${error.message}`);
     });
     send(socket, {
       type: "snapshot",
