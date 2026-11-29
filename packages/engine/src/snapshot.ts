@@ -7,13 +7,12 @@ import {
   type SongCard,
 } from "@clave/content";
 import {
+  actionAvailability,
   afinqueBonus,
   afinqueCap,
   applyAction,
   callDefinition,
   callMet,
-  legalActions,
-  refusalCode,
   songBonusFor,
   standingCall,
 } from "./game.js";
@@ -171,161 +170,6 @@ export interface PlayerSnapshot {
   log: LogEntry[];
   finalScore: number | null;
   rating: { name: string; description: string } | null;
-}
-
-function viewersDanceStep(state: GameState, role: Role): boolean {
-  return state.status === "playing" && state.phase === "dance" && state.activeRole === role;
-}
-
-/**
- * The floor actions a card attempts once a Position is on the table, and those a Flourish or
- * Recovery attempts on an empty floor, in the order the player would mean them: a Position
- * takes or adjusts the hold before the dance and carries it after, a Recovery covers the call
- * standing over the player or marks a stumble.
- */
-function establishedFloorActions(
-  state: GameState,
-  role: Role,
-  instanceId: string,
-  type: DanceCard["type"],
-): GameAction[] {
-  switch (type) {
-    case "move":
-      return [{ type: "PLAY_MOVE", role, moveInstanceId: instanceId }];
-    case "position":
-      return state.turnDance.cardsPlayed === 0
-        ? [
-            { type: "ADJUST", role, positionInstanceId: instanceId },
-            { type: "TRANSITION", role, positionInstanceId: instanceId },
-          ]
-        : [
-            { type: "TRANSITION", role, positionInstanceId: instanceId },
-            { type: "ADJUST", role, positionInstanceId: instanceId },
-          ];
-    case "flourish":
-      return [{ type: "PLAY_FLOURISH", role, flourishInstanceId: instanceId }];
-    case "recovery":
-      return [
-        { type: "STUMBLE", role, recoveryInstanceId: instanceId },
-        { type: "COVER_CALL", role, recoveryInstanceId: instanceId },
-      ];
-  }
-}
-
-/**
- * Empty-floor Position or Move: `PLAY_OPEN` with each opposite card.
- * A passing pair omits the card. A shared non-mismatch failure (turn and phase fail first)
- * wins over `POSITION_MISMATCH`. No opposite card is a mismatch.
- */
-function openingRefusal(
-  state: GameState,
-  role: Role,
-  contentSet: ContentSet,
-  hand: readonly CardInstance[],
-  instance: CardInstance,
-  cards: Record<string, DanceCard>,
-): string | null {
-  const card = cards[instance.cardId]!;
-  const opposite = card.type === "position" ? "move" : "position";
-  const oppositeCards = hand.filter((other) => cards[other.cardId]?.type === opposite);
-  if (oppositeCards.length === 0) return "POSITION_MISMATCH";
-  let shared: string | null = null;
-  for (const oppositeCard of oppositeCards) {
-    const action: GameAction =
-      card.type === "position"
-        ? {
-            type: "PLAY_OPEN",
-            role,
-            positionInstanceId: instance.instanceId,
-            moveInstanceId: oppositeCard.instanceId,
-          }
-        : {
-            type: "PLAY_OPEN",
-            role,
-            positionInstanceId: oppositeCard.instanceId,
-            moveInstanceId: instance.instanceId,
-          };
-    const code = refusalCode(state, action, contentSet);
-    if (code === null) return null;
-    if (code !== "POSITION_MISMATCH") shared ??= code;
-  }
-  return shared ?? "POSITION_MISMATCH";
-}
-
-/**
- * Why none of a card's floor actions can be played, or null when one of them can. The first
- * failure is the one published: the actions are ordered by what the player would mean.
- */
-function floorRefusal(
-  state: GameState,
-  role: Role,
-  contentSet: ContentSet,
-  hand: readonly CardInstance[],
-  instance: CardInstance,
-  cards: Record<string, DanceCard>,
-): string | null {
-  const card = cards[instance.cardId]!;
-  const codes: string[] = [];
-  if (state.table.position === null && (card.type === "position" || card.type === "move")) {
-    const opening = openingRefusal(state, role, contentSet, hand, instance, cards);
-    if (opening === null) return null;
-    codes.push(opening);
-  }
-  for (const action of establishedFloorActions(state, role, instance.instanceId, card.type)) {
-    const code = refusalCode(state, action, contentSet);
-    if (code === null) return null;
-    codes.push(code);
-  }
-  return codes[0] ?? null;
-}
-
-function floorRefusalList(
-  state: GameState,
-  role: Role,
-  contentSet: ContentSet,
-  cards: Record<string, DanceCard>,
-): { instanceId: string; code: string }[] {
-  if (!viewersDanceStep(state, role)) return [];
-  const hand = state.players[role].hand;
-  const refusals: { instanceId: string; code: string }[] = [];
-  for (const instance of hand) {
-    if (!cards[instance.cardId]) throw new Error(`Missing content for ${instance.cardId}.`);
-    const code = floorRefusal(state, role, contentSet, hand, instance, cards);
-    if (code) refusals.push({ instanceId: instance.instanceId, code });
-  }
-  return refusals;
-}
-
-function lessonRefusalList(
-  state: GameState,
-  role: Role,
-  contentSet: ContentSet,
-): PlayerSnapshot["lessonRefusals"] {
-  const offered: { source: PlayerSnapshot["lessonRefusals"][number]["source"]; cardId: string }[] =
-    [
-      ...contentSet.decks.beginnerSupply.map((cardId) => ({
-        source: "beginner" as const,
-        cardId,
-      })),
-      ...state.market.intermediateDisplay.map((cardId) => ({
-        source: "intermediate" as const,
-        cardId,
-      })),
-      ...state.market.advancedDisplay.map((cardId) => ({
-        source: "advanced" as const,
-        cardId,
-      })),
-    ];
-  const refusals: PlayerSnapshot["lessonRefusals"] = [];
-  for (const entry of offered) {
-    const code = refusalCode(
-      state,
-      { type: "BUY_LESSON", role, source: entry.source, cardId: entry.cardId },
-      contentSet,
-    );
-    if (code) refusals.push({ source: entry.source, cardId: entry.cardId, code });
-  }
-  return refusals;
 }
 
 function lookup(contentSet: ContentSet): Record<string, DanceCard> {
@@ -528,9 +372,7 @@ export function snapshotFor(
       state.signal && signaledInstance
         ? { role: state.signal.role, card: cardView(signaledInstance, cards)! }
         : null,
-    legalActions: legalActions(state, role, contentSet),
-    floorRefusals: floorRefusalList(state, role, contentSet, cards),
-    lessonRefusals: lessonRefusalList(state, role, contentSet),
+    ...actionAvailability(state, role, contentSet),
     // A window while the dance runs: a long song logs more than any screen in play shows. The
     // end screen recaps the whole song from its own sentences, and is sent once.
     log:

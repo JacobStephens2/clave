@@ -1,9 +1,10 @@
-import { content } from "@clave/content";
+import { content, ContentSetSchema, hashCanonical } from "@clave/content";
 import { describe, expect, it } from "vitest";
 import {
   ENGINE_VERSION,
   applyAction,
   createEnvelope,
+  createGame,
   refusalCode,
   snapshotFor,
   type GameAction,
@@ -165,6 +166,73 @@ describe("snapshot refusal codes", () => {
     expect(follow.floorRefusals).toEqual([]);
     expect(follow.activeRole).toBe("lead");
     expect(follow.phase).toBe("dance");
+  });
+
+  it("publishes floor guidance for a card added to the bundled content catalog", () => {
+    const move = content.cards.find(({ id }) => id === "mov_002")!;
+    const starter = content.decks.starter.find(({ cardId }) => cardId === move.id)!;
+    const handSize = content.rules.handSize;
+    const addedMove = { ...move, id: "mov_999" };
+    content.cards.push(addedMove);
+    try {
+      starter.cardId = addedMove.id;
+      content.rules.handSize = content.decks.starter.reduce((total, { count }) => total + count, 0);
+      const parsedCopy = ContentSetSchema.parse(content);
+      let state = createGame({ seed: 9, content, contentHash: hashCanonical(content) });
+      state = applyOk(state, { type: "CONFIRM_HAND", role: "lead" });
+      state = applyOk(state, { type: "CONFIRM_HAND", role: "follow" });
+
+      const instance = state.players.lead.hand.find(({ cardId }) => cardId === addedMove.id)!;
+      expect(() => snapshotFor(state, "lead", parsedCopy)).not.toThrow();
+      expect(snapshotFor(state, "lead", content).floorRefusals).toContainEqual({
+        instanceId: instance.instanceId,
+        code: "UNKNOWN_CARD",
+      });
+    } finally {
+      content.cards.pop();
+      starter.cardId = move.id;
+      content.rules.handSize = handSize;
+    }
+  });
+
+  it("omits a Recovery refusal while the card can cover a Call after a Move", () => {
+    let state = readyGame();
+    setHand(state, "lead", ["pos_001", "mov_002"]);
+    const [position, openingMove] = state.players.lead.hand;
+    state = applyOk(state, {
+      type: "PLAY_OPEN",
+      role: "lead",
+      positionInstanceId: position!.instanceId,
+      moveInstanceId: openingMove!.instanceId,
+    });
+    state = applyOk(state, { type: "END_DANCE", role: "lead", callId: "call_005" });
+    state = applyOk(state, { type: "END_LESSON", role: "lead" });
+    setHand(state, "follow", ["mov_002", "rec_001", "rec_001"]);
+    const [move, cover, remaining] = state.players.follow.hand;
+    state = applyOk(state, { type: "PLAY_MOVE", role: "follow", moveInstanceId: move!.instanceId });
+
+    expect(
+      applyAction(
+        state,
+        { type: "STUMBLE", role: "follow", recoveryInstanceId: cover!.instanceId },
+        content,
+      ),
+    ).toMatchObject({ ok: false, error: { code: "ALREADY_DANCED" } });
+    const coverAction = {
+      type: "COVER_CALL",
+      role: "follow",
+      recoveryInstanceId: cover!.instanceId,
+    } as const;
+    const before = snapshotFor(state, "follow", content);
+    expect(before.legalActions).toContainEqual(coverAction);
+    expect(before.floorRefusals).toEqual([]);
+
+    state = applyOk(state, coverAction);
+    const after = snapshotFor(state, "follow", content);
+    expect(after.legalActions.filter((action) => action.type === "COVER_CALL")).toEqual([]);
+    expect(after.floorRefusals).toEqual([
+      { instanceId: remaining!.instanceId, code: "ALREADY_DANCED" },
+    ]);
   });
 
   it("publishes each market card's buy failure and omits a legal buy", () => {
