@@ -181,7 +181,7 @@ describe("seat socket action frames", () => {
     // without a maximal entry here fails this test, so the cap cannot
     // silently fall behind the longest legal action. Largest instance id
     // the engine can mint is `follow-` plus a safe integer; card ids are
-    // 7 chars (`pos_999`).
+    // 7 chars (`pos_999`), call ids are 8 chars (`call_999`).
     const largestInstanceId = `follow-${Number.MAX_SAFE_INTEGER}`;
     const largestByType = {
       MULLIGAN: { type: "MULLIGAN", role: "follow" },
@@ -199,7 +199,13 @@ describe("seat socket action frames", () => {
         role: "follow",
         flourishInstanceId: largestInstanceId,
       },
-      END_DANCE: { type: "END_DANCE", role: "follow" },
+      ADJUST: { type: "ADJUST", role: "follow", positionInstanceId: largestInstanceId },
+      END_DANCE: { type: "END_DANCE", role: "follow", callId: "call_999" },
+      COVER_CALL: {
+        type: "COVER_CALL",
+        role: "follow",
+        recoveryInstanceId: largestInstanceId,
+      },
       STUMBLE: { type: "STUMBLE", role: "follow", recoveryInstanceId: largestInstanceId },
       BUY_LESSON: {
         type: "BUY_LESSON",
