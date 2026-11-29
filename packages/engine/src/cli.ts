@@ -1,16 +1,9 @@
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
-import { content, contentBytes } from "@clave/content";
-import {
-  applyEnvelopeAction,
-  createEnvelope,
-  createGame,
-  snapshotFor,
-  type GameAction,
-} from "./index.js";
+import { applyEnvelopeAction, createEnvelope, envelopeSnapshot, type GameAction } from "./index.js";
 
 const terminal = createInterface({ input: stdin, output: stdout });
-let envelope = createEnvelope(createGame({ seed: 20260718, content }), contentBytes);
+let envelope = createEnvelope({ seed: 20260718 });
 
 console.log(
   "\nCLAVE · terminal table\nChoose a legal action by number. Ctrl-C leaves the dance.\n",
@@ -19,13 +12,19 @@ console.log(
 while (envelope.state.status === "setup" || envelope.state.status === "playing") {
   const role =
     envelope.state.status === "setup" ? envelope.state.setupRole : envelope.state.activeRole;
-  const view = snapshotFor(envelope.state, role, content);
+  const view = envelopeSnapshot(envelope, role);
   console.log(
     `\n${role.toUpperCase()} · ${view.phase} · Count ${Math.max(0, view.songIndex + 1)}/16`,
   );
   console.log(
-    `Connection ${view.shared.connection} · Style ${view.shared.style} · $${view.self.money}`,
+    `Connection ${view.shared.connection} · Style ${view.shared.style} · Afinque ${view.afinque.links}/${view.afinque.cap} · $${view.self.money}`,
   );
+  if (view.call)
+    console.log(
+      `Called: ${view.call.name} — ${view.call.ask} · ${view.call.style} Style${
+        view.call.inPocket ? " · in the pocket" : ""
+      } · ${view.call.met ? "met" : "not met yet"}`,
+    );
   console.log(
     `Hand: ${view.self.hand.map((entry, index) => `${index + 1}. ${entry.card.name}`).join(" · ")}`,
   );
@@ -39,7 +38,7 @@ while (envelope.state.status === "setup" || envelope.state.status === "playing")
     console.log("Choose one of the listed actions.");
     continue;
   }
-  const result = applyEnvelopeAction(envelope, action, content);
+  const result = applyEnvelopeAction(envelope, action);
   if (!result.ok) console.log(result.error.message);
   else envelope = result.envelope;
 }

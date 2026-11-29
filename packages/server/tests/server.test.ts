@@ -1,9 +1,123 @@
-import { describe, expect, it } from "vitest";
-import { ENGINE_VERSION, type GameAction } from "@clave/engine";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { canonicalStringify, sha256Hex } from "@clave/content";
+import {
+  ENGINE_VERSION,
+  type GameAction,
+  type GameState,
+  type ResumeEnvelope,
+} from "@clave/engine";
 import { RoomDatabase } from "../src/database.js";
-import { RoomManager } from "../src/rooms.js";
+import { RoomManager, type SeatCredentials } from "../src/rooms.js";
+
+const LONG_AGO = "2026-10-01T12:00:00.000Z";
+
+// A room whose two seats played basic turns until the song ended.
+function finishedRoom(rooms: RoomManager): Record<"lead" | "follow", SeatCredentials> {
+  const lead = rooms.create("lead", true);
+  const seats = { lead, follow: rooms.join(lead.code, "follow") };
+  let view = rooms.snapshot(lead.code, "lead", lead.seatToken);
+  while (view.status === "setup" || view.status === "playing") {
+    const role = view.status === "setup" ? view.setupRole : view.activeRole;
+    const action: GameAction =
+      view.status === "setup"
+        ? { type: "CONFIRM_HAND", role }
+        : view.phase === "dance"
+          ? { type: "END_DANCE", role, callId: null }
+          : { type: "END_LESSON", role };
+    view = rooms.action(lead.code, role, seats[role].seatToken, view.sequence, action).snapshot;
+  }
+  return seats;
+}
+
+// Rewrites a room's stored envelope, as last played long ago.
+function rewriteStoredEnvelope(
+  database: RoomDatabase,
+  code: string,
+  edit: (envelope: ResumeEnvelope) => void,
+): void {
+  const room = database.getRoom(code)!;
+  const envelope = room.envelope as ResumeEnvelope;
+  edit(envelope);
+  database.commitEnvelope(
+    code,
+    envelope,
+    LONG_AGO,
+    [],
+    room.started,
+    room.terminalEvent,
+    room.test,
+  );
+}
+
+// Engine 3 games: stored before this release's engine version.
+function storedByEngineThree(envelope: ResumeEnvelope): void {
+  envelope.engineVersion = 3;
+  envelope.state.engineVersion = 3;
+}
+
+/**
+ * An engine 5 game: stored before the call, by content that printed none. Every field engine 6
+ * added is removed from the state, and every key it added from the embedded content, which is
+ * then re-hashed as that release would have stored it.
+ */
+function storedByEngineFive(envelope: ResumeEnvelope): void {
+  envelope.engineVersion = 5;
+  envelope.state.engineVersion = 5;
+  const content = JSON.parse(envelope.contentBytes) as {
+    rules: Record<string, unknown>;
+    cards: { id: string }[];
+    decks: { beginnerSupply: string[] };
+    song: { cards: Record<string, unknown>[] };
+  };
+  delete content.rules.call;
+  delete content.rules.lessonToDrawTop;
+  content.cards = content.cards.filter((card) => card.id !== "flo_005");
+  content.decks.beginnerSupply = content.decks.beginnerSupply.filter((id) => id !== "flo_005");
+  for (const song of content.song.cards) delete song.favouredCall;
+  envelope.contentBytes = canonicalStringify(content);
+  envelope.contentHash = sha256Hex(envelope.contentBytes);
+  envelope.state.contentHash = envelope.contentHash;
+  delete (envelope.state as Partial<GameState>).call;
+  delete (envelope.state.shared as Partial<GameState["shared"]>).afinque;
+  delete (envelope.state.phrase as Partial<GameState["phrase"]>).droppedCall;
+  for (const key of [
+    "callMade",
+    "callAnswered",
+    "callDropped",
+    "callCovered",
+    "callStyle",
+    "hold",
+    "rung",
+  ] as const)
+    delete (envelope.state.turnDance as Partial<GameState["turnDance"]>)[key];
+  for (const entry of envelope.state.danceHistory)
+    for (const key of [
+      "rung",
+      "styleGained",
+      "afinqueAfter",
+      "callMade",
+      "callOutcome",
+      "songBonus",
+      "hold",
+    ] as const)
+      delete (entry as Partial<GameState["danceHistory"][number]>)[key];
+}
+
+function tamperedContent(envelope: ResumeEnvelope): void {
+  envelope.contentBytes = envelope.contentBytes.replace(
+    '"initialConnection":4',
+    '"initialConnection":9',
+  );
+}
 
 describe("authoritative room persistence", () => {
+  // Rehydration logs every room it changes; keep that off the test output.
+  let log: MockInstance<typeof console.error>;
+  beforeEach(() => {
+    log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+  afterEach(() => log.mockRestore());
+
   it("claims private seats, persists accepted actions, and resumes after a manager restart", () => {
     const database = new RoomDatabase(":memory:");
     const first = new RoomManager(database);
@@ -15,7 +129,8 @@ describe("authoritative room persistence", () => {
       role: "lead",
     });
     const stored = database.getRoom(lead.code)!;
-    expect(stored.envelope.state.sequence).toBe(1);
+    const storedEnvelope = stored.envelope as ResumeEnvelope;
+    expect(storedEnvelope.state.sequence).toBe(1);
     expect(stored.started).toBe(true);
 
     const restarted = new RoomManager(database);
@@ -24,7 +139,7 @@ describe("authoritative room persistence", () => {
     expect(leadView.sequence).toBe(1);
     expect(followView.setupRole).toBe("follow");
     expect(JSON.stringify(leadView)).not.toContain(
-      stored.envelope.state.players.follow.hand[0]!.instanceId,
+      storedEnvelope.state.players.follow.hand[0]!.instanceId,
     );
     database.close();
   });
@@ -84,7 +199,7 @@ describe("authoritative room persistence", () => {
       expect(record.started).toBe(false);
       database.commitEnvelope(
         record.code,
-        record.envelope,
+        record.envelope as ResumeEnvelope,
         lastActiveAt,
         [],
         record.started,
@@ -119,7 +234,7 @@ describe("authoritative room persistence", () => {
     expect(record.started).toBe(false);
     database.commitEnvelope(
       record.code,
-      record.envelope,
+      record.envelope as ResumeEnvelope,
       "2000-01-01T00:00:00.000Z",
       [],
       record.started,
@@ -189,11 +304,12 @@ describe("authoritative room persistence", () => {
     const lead = rooms.create("lead", true);
     rooms.join(lead.code, "follow");
     const record = database.getRoom(lead.code)!;
-    record.envelope.engineVersion = 99;
-    record.envelope.state.engineVersion = 99;
+    const envelope = record.envelope as ResumeEnvelope;
+    envelope.engineVersion = 99;
+    envelope.state.engineVersion = 99;
     database.commitEnvelope(
       record.code,
-      record.envelope,
+      envelope,
       record.lastActiveAt,
       [],
       record.started,
@@ -204,6 +320,132 @@ describe("authoritative room persistence", () => {
     expect(restarted.snapshot(lead.code, "lead", lead.seatToken).engineVersion).toBe(
       ENGINE_VERSION,
     );
+    database.close();
+  });
+
+  it("shows a finished room stored by an older release after a restart", () => {
+    const database = new RoomDatabase(":memory:");
+    const { lead } = finishedRoom(new RoomManager(database));
+    rewriteStoredEnvelope(database, lead.code, (envelope) => {
+      storedByEngineThree(envelope);
+      // Engine 4 added the dance history.
+      delete (envelope.state as Partial<GameState>).danceHistory;
+    });
+    const restarted = new RoomManager(database);
+    expect(restarted.snapshot(lead.code, "lead", lead.seatToken)).toMatchObject({
+      status: "completed",
+      danceHistory: [],
+    });
+    database.close();
+  });
+
+  it("keeps a room's last-active time through the restart that upgrades it", () => {
+    const database = new RoomDatabase(":memory:");
+    const rooms = new RoomManager(database);
+    const lead = rooms.create("lead", true);
+    rooms.join(lead.code, "follow");
+    rooms.action(lead.code, "lead", lead.seatToken, 0, { type: "CONFIRM_HAND", role: "lead" });
+    rewriteStoredEnvelope(database, lead.code, storedByEngineThree);
+    new RoomManager(database);
+    expect(database.getRoom(lead.code)!.lastActiveAt).toBe(LONG_AGO);
+    database.close();
+  });
+
+  it("logs an upgraded room once and nothing on the next plain restart", () => {
+    const database = new RoomDatabase(":memory:");
+    const rooms = new RoomManager(database);
+    const lead = rooms.create("lead", true);
+    rooms.join(lead.code, "follow");
+    rooms.action(lead.code, "lead", lead.seatToken, 0, { type: "CONFIRM_HAND", role: "lead" });
+    rewriteStoredEnvelope(database, lead.code, (envelope) => {
+      storedByEngineThree(envelope);
+      // Engine 3 scored this game differently, so its log does not replay under engine 4.
+      envelope.state.shared.style += 1;
+    });
+    new RoomManager(database);
+    expect(log.mock.calls).toEqual([[expect.stringMatching(`upgraded in room ${lead.code}: `)]]);
+    log.mockClear();
+    new RoomManager(database);
+    expect(log).not.toHaveBeenCalled();
+    database.close();
+  });
+
+  it("resumes a room stored by engine 5, before the call, on this release's defaults", () => {
+    const database = new RoomDatabase(":memory:");
+    const rooms = new RoomManager(database);
+    const lead = rooms.create("lead", true);
+    const follow = rooms.join(lead.code, "follow");
+    for (const seat of [lead, follow])
+      rooms.action(
+        lead.code,
+        seat.role,
+        seat.seatToken,
+        rooms.snapshot(lead.code, seat.role, seat.seatToken).sequence,
+        { type: "CONFIRM_HAND", role: seat.role },
+      );
+    rewriteStoredEnvelope(database, lead.code, storedByEngineFive);
+
+    const restarted = new RoomManager(database);
+    const view = restarted.snapshot(lead.code, "lead", lead.seatToken);
+    expect(view).toMatchObject({
+      status: "playing",
+      engineVersion: ENGINE_VERSION,
+      call: null,
+      calls: [],
+      afinque: { links: 0, cap: 0, nextBonus: 0 },
+    });
+    expect(view.rules.call).toBeNull();
+    // Read from the room's own content: this game sends every lesson to the discard pile.
+    expect(view.rules.lessonToDrawTop).toBeNull();
+    expect(view.turn.rung).toBe("pending");
+    expect(view.turn.hold).toBeNull();
+    // The game plays on under this release: it simply has no call to make.
+    const played = restarted.action(lead.code, "lead", lead.seatToken, view.sequence, {
+      type: "END_DANCE",
+      role: "lead",
+      callId: null,
+    });
+    expect(played.snapshot.phase).toBe("lesson");
+    expect(played.snapshot.danceHistory.at(-1)).toMatchObject({
+      rung: "awkward",
+      styleGained: 0,
+      // The 8-counts this room danced before the call made none and met none.
+      callMade: null,
+      callOutcome: null,
+      hold: null,
+    });
+    expect(() =>
+      restarted.action(lead.code, "lead", lead.seatToken, played.snapshot.sequence, {
+        type: "END_DANCE",
+        role: "lead",
+        callId: "call_001",
+      }),
+    ).toThrow();
+    database.close();
+  });
+
+  it("shows a room whose content fails its hash as unresumable, with that reason", () => {
+    const database = new RoomDatabase(":memory:");
+    const rooms = new RoomManager(database);
+    const lead = rooms.create("lead", true);
+    rooms.join(lead.code, "follow");
+    rewriteStoredEnvelope(database, lead.code, tamperedContent);
+    const restarted = new RoomManager(database);
+    expect(restarted.snapshot(lead.code, "lead", lead.seatToken)).toMatchObject({
+      status: "unresumable",
+      terminalReason: "Stored content does not match its hash.",
+    });
+    expect(database.getRoom(lead.code)!.terminalEvent).toBe("unresumable");
+    database.close();
+  });
+
+  it("keeps the terminal event of a room that ended before it turned out unresumable", () => {
+    const database = new RoomDatabase(":memory:");
+    const { lead } = finishedRoom(new RoomManager(database));
+    rewriteStoredEnvelope(database, lead.code, tamperedContent);
+    const restarted = new RoomManager(database);
+    expect(restarted.snapshot(lead.code, "lead", lead.seatToken).status).toBe("unresumable");
+    expect(database.getRoom(lead.code)!.terminalEvent).toBe("completed");
     database.close();
   });
 });
