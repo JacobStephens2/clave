@@ -1388,6 +1388,20 @@ export function refusalCode(
   }
 }
 
+interface ActionCandidate {
+  action: GameAction;
+  floorCard?: { instanceId: string; type: DanceCard["type"] };
+}
+
+function* singleCardCandidates(
+  hand: readonly string[],
+  type: DanceCard["type"],
+  actionForCard: (instanceId: string) => GameAction,
+): Generator<ActionCandidate> {
+  for (const instanceId of hand)
+    yield { action: actionForCard(instanceId), floorCard: { instanceId, type } };
+}
+
 /**
  * Every action `role` could name from where its arguments come from, in `legalActions`' order.
  * Holds no rule: anything the reducer would reject is left to `checkAction`.
@@ -1397,53 +1411,76 @@ function* candidateActions(
   role: Role,
   contentSet: ContentSet,
   explainLessons: boolean,
-): Generator<GameAction> {
+): Generator<ActionCandidate> {
   if (state.status === "setup") {
-    yield { type: "MULLIGAN", role };
-    yield { type: "CONFIRM_HAND", role };
+    yield { action: { type: "MULLIGAN", role } };
+    yield { action: { type: "CONFIRM_HAND", role } };
   } else {
     const hand = state.players[role].hand.map((entry) => entry.instanceId);
-    for (const instanceId of hand) yield { type: "SIGNAL_CARD", role, instanceId };
-    yield { type: "CLEAR_SIGNAL", role };
-    yield { type: "UNDO_TURN", role };
+    for (const instanceId of hand) yield { action: { type: "SIGNAL_CARD", role, instanceId } };
+    yield { action: { type: "CLEAR_SIGNAL", role } };
+    yield { action: { type: "UNDO_TURN", role } };
     if (state.phase === "dance") {
       for (const positionInstanceId of hand)
         for (const moveInstanceId of hand)
-          yield { type: "PLAY_OPEN", role, positionInstanceId, moveInstanceId };
-      for (const moveInstanceId of hand) yield { type: "PLAY_MOVE", role, moveInstanceId };
-      for (const positionInstanceId of hand) yield { type: "TRANSITION", role, positionInstanceId };
-      for (const positionInstanceId of hand) yield { type: "ADJUST", role, positionInstanceId };
-      for (const flourishInstanceId of hand)
-        yield { type: "PLAY_FLOURISH", role, flourishInstanceId };
-      yield { type: "STUMBLE", role, recoveryInstanceId: null };
-      for (const recoveryInstanceId of hand) yield { type: "STUMBLE", role, recoveryInstanceId };
-      for (const recoveryInstanceId of hand) yield { type: "COVER_CALL", role, recoveryInstanceId };
-      yield { type: "END_DANCE", role, callId: null };
+          yield { action: { type: "PLAY_OPEN", role, positionInstanceId, moveInstanceId } };
+      yield* singleCardCandidates(hand, "move", (moveInstanceId) => ({
+        type: "PLAY_MOVE",
+        role,
+        moveInstanceId,
+      }));
+      yield* singleCardCandidates(hand, "position", (positionInstanceId) => ({
+        type: "TRANSITION",
+        role,
+        positionInstanceId,
+      }));
+      yield* singleCardCandidates(hand, "position", (positionInstanceId) => ({
+        type: "ADJUST",
+        role,
+        positionInstanceId,
+      }));
+      yield* singleCardCandidates(hand, "flourish", (flourishInstanceId) => ({
+        type: "PLAY_FLOURISH",
+        role,
+        flourishInstanceId,
+      }));
+      yield { action: { type: "STUMBLE", role, recoveryInstanceId: null } };
+      yield* singleCardCandidates(hand, "recovery", (recoveryInstanceId) => ({
+        type: "STUMBLE",
+        role,
+        recoveryInstanceId,
+      }));
+      yield* singleCardCandidates(hand, "recovery", (recoveryInstanceId) => ({
+        type: "COVER_CALL",
+        role,
+        recoveryInstanceId,
+      }));
+      yield { action: { type: "END_DANCE", role, callId: null } };
       for (const option of contentSet.rules.call?.options ?? [])
-        yield { type: "END_DANCE", role, callId: option.id };
+        yield { action: { type: "END_DANCE", role, callId: option.id } };
     }
   }
 
   const lessonStep = state.status !== "setup" && state.phase === "lesson";
   if (lessonStep || explainLessons) {
     for (const cardId of contentSet.decks.beginnerSupply)
-      yield { type: "BUY_LESSON", role, source: "beginner", cardId };
+      yield { action: { type: "BUY_LESSON", role, source: "beginner", cardId } };
     for (const cardId of state.market.intermediateDisplay)
-      yield { type: "BUY_LESSON", role, source: "intermediate", cardId };
+      yield { action: { type: "BUY_LESSON", role, source: "intermediate", cardId } };
     for (const cardId of state.market.advancedDisplay)
-      yield { type: "BUY_LESSON", role, source: "advanced", cardId };
+      yield { action: { type: "BUY_LESSON", role, source: "advanced", cardId } };
   }
   if (lessonStep) {
     const partnerMoves = state.moveHistory
       .filter((entry) => entry.role === otherRole(role) && entry.phrase === state.phrase.number)
       .map((entry) => entry.cardId);
-    for (const cardId of new Set(partnerMoves)) yield { type: "LEARN_FROM_PARTNER", role, cardId };
-    yield { type: "END_LESSON", role };
+    for (const cardId of new Set(partnerMoves))
+      yield { action: { type: "LEARN_FROM_PARTNER", role, cardId } };
+    yield { action: { type: "END_LESSON", role } };
   }
 }
 
-interface CheckedAction {
-  action: GameAction;
+interface CheckedAction extends ActionCandidate {
   code: string | null;
 }
 
@@ -1453,8 +1490,8 @@ function* checkedActions(
   contentSet: ContentSet,
   explainLessons: boolean,
 ): Generator<CheckedAction> {
-  for (const action of candidateActions(state, role, contentSet, explainLessons))
-    yield { action, code: refusalCode(state, action, contentSet) };
+  for (const candidate of candidateActions(state, role, contentSet, explainLessons))
+    yield { ...candidate, code: refusalCode(state, candidate.action, contentSet) };
 }
 
 /**
@@ -1486,9 +1523,9 @@ function openingRefusal(
   checked: readonly CheckedAction[],
   instanceId: string,
   type: "position" | "move",
-  oppositeIds: ReadonlySet<string>,
+  oppositeIds: readonly string[],
 ): string | null {
-  let first = "POSITION_MISMATCH";
+  const pairCodes = new Map<string, string | null>();
   for (const { action, code } of checked) {
     if (action.type !== "PLAY_OPEN") continue;
     const { positionInstanceId, moveInstanceId } = action;
@@ -1496,32 +1533,15 @@ function openingRefusal(
       type === "position"
         ? [positionInstanceId, moveInstanceId]
         : [moveInstanceId, positionInstanceId];
-    if (instanceId !== origin || !oppositeIds.has(opposite)) continue;
+    if (instanceId === origin) pairCodes.set(opposite, code);
+  }
+  let first = "POSITION_MISMATCH";
+  for (const opposite of oppositeIds) {
+    const code = pairCodes.get(opposite);
     if (code === null) return null;
-    if (first === "POSITION_MISMATCH") first = code;
+    if (code !== undefined && first === "POSITION_MISMATCH") first = code;
   }
   return first;
-}
-
-function isSingleCardPlay(
-  action: GameAction,
-  instanceId: string,
-  type: DanceCard["type"],
-): boolean {
-  switch (action.type) {
-    case "PLAY_MOVE":
-      return type === "move" && action.moveInstanceId === instanceId;
-    case "TRANSITION":
-    case "ADJUST":
-      return type === "position" && action.positionInstanceId === instanceId;
-    case "PLAY_FLOURISH":
-      return type === "flourish" && action.flourishInstanceId === instanceId;
-    case "STUMBLE":
-    case "COVER_CALL":
-      return type === "recovery" && action.recoveryInstanceId === instanceId;
-    default:
-      return false;
-  }
 }
 
 function listFloorRefusals(
@@ -1532,20 +1552,20 @@ function listFloorRefusals(
 ): { instanceId: string; code: string }[] {
   if (state.status !== "playing" || state.phase !== "dance" || state.activeRole !== role) return [];
 
-  const cards = cardsFor(contentSet);
+  const cardTypes = new Map(contentSet.cards.map(({ id, type }) => [id, type]));
   const hand = state.players[role].hand.map(({ instanceId, cardId }) => {
-    const definition = cards[cardId];
-    if (!definition) throw new Error(`Missing content for ${cardId}.`);
-    return { instanceId, type: definition.type };
+    const type = cardTypes.get(cardId);
+    if (!type) throw new Error(`Missing content for ${cardId}.`);
+    return { instanceId, type };
   });
-  const positions = new Set(
-    hand.filter(({ type }) => type === "position").map((card) => card.instanceId),
-  );
-  const moves = new Set(hand.filter(({ type }) => type === "move").map((card) => card.instanceId));
+  const positions = hand.filter(({ type }) => type === "position").map((card) => card.instanceId);
+  const moves = hand.filter(({ type }) => type === "move").map((card) => card.instanceId);
 
   const refusals: { instanceId: string; code: string }[] = [];
   for (const { instanceId, type } of hand) {
-    const plays = checked.filter(({ action }) => isSingleCardPlay(action, instanceId, type));
+    const plays = checked.filter(
+      ({ floorCard }) => floorCard?.instanceId === instanceId && floorCard.type === type,
+    );
     if (plays.some(({ code }) => code === null)) continue;
 
     if (state.table.position === null && (type === "position" || type === "move")) {

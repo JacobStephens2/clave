@@ -1,9 +1,10 @@
-import { content } from "@clave/content";
+import { content, ContentSetSchema, hashCanonical } from "@clave/content";
 import { describe, expect, it } from "vitest";
 import {
   ENGINE_VERSION,
   applyAction,
   createEnvelope,
+  createGame,
   refusalCode,
   snapshotFor,
   type GameAction,
@@ -165,6 +166,33 @@ describe("snapshot refusal codes", () => {
     expect(follow.floorRefusals).toEqual([]);
     expect(follow.activeRole).toBe("lead");
     expect(follow.phase).toBe("dance");
+  });
+
+  it("publishes floor guidance for a card added to the bundled content catalog", () => {
+    const move = content.cards.find(({ id }) => id === "mov_002")!;
+    const starter = content.decks.starter.find(({ cardId }) => cardId === move.id)!;
+    const handSize = content.rules.handSize;
+    const addedMove = { ...move, id: "mov_999" };
+    content.cards.push(addedMove);
+    try {
+      starter.cardId = addedMove.id;
+      content.rules.handSize = content.decks.starter.reduce((total, { count }) => total + count, 0);
+      const parsedCopy = ContentSetSchema.parse(content);
+      let state = createGame({ seed: 9, content, contentHash: hashCanonical(content) });
+      state = applyOk(state, { type: "CONFIRM_HAND", role: "lead" });
+      state = applyOk(state, { type: "CONFIRM_HAND", role: "follow" });
+
+      const instance = state.players.lead.hand.find(({ cardId }) => cardId === addedMove.id)!;
+      expect(() => snapshotFor(state, "lead", parsedCopy)).not.toThrow();
+      expect(snapshotFor(state, "lead", content).floorRefusals).toContainEqual({
+        instanceId: instance.instanceId,
+        code: "UNKNOWN_CARD",
+      });
+    } finally {
+      content.cards.pop();
+      starter.cardId = move.id;
+      content.rules.handSize = handSize;
+    }
   });
 
   it("omits a Recovery refusal while the card can cover a Call after a Move", () => {
