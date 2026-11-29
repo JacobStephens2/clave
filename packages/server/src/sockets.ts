@@ -63,7 +63,10 @@ export function attachGameSockets(server: Server, rooms: RoomManager): WebSocket
         socket.destroy();
         return;
       }
-      const code = url.searchParams.get("code")?.toUpperCase() ?? "";
+      // Trim like RoomManager.authenticate does, so the stored code is the
+      // canonical room code and cannot carry whitespace (e.g. a newline)
+      // into log lines or room matching.
+      const code = url.searchParams.get("code")?.trim().toUpperCase() ?? "";
       const role = RoleSchema.parse(url.searchParams.get("role"));
       const seatToken = url.searchParams.get("token") ?? "";
       const clientVersion = Number.parseInt(url.searchParams.get("engineVersion") ?? "0", 10);

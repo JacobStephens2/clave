@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ENGINE_VERSION, GameActionSchema, type GameAction } from "@clave/engine";
 import { WebSocket, type RawData } from "ws";
 import { RoomDatabase } from "../src/database.js";
@@ -12,6 +12,7 @@ describe("seat socket action frames", () => {
   const openSockets: WebSocket[] = [];
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     for (const socket of openSockets) socket.terminate();
     openSockets.length = 0;
     if (httpServer) {
@@ -25,7 +26,7 @@ describe("seat socket action frames", () => {
     database = undefined;
   });
 
-  async function seatedLead(): Promise<{
+  async function seatedLead(codeSuffix = ""): Promise<{
     rooms: RoomManager;
     socket: WebSocket;
     incoming: ReturnType<typeof messageQueue>;
@@ -45,7 +46,7 @@ describe("seat socket action frames", () => {
     const address = httpServer.address();
     if (address === null || typeof address === "string") throw new Error("expected a TCP port");
     const query = new URLSearchParams({
-      code: lead.code,
+      code: lead.code + codeSuffix,
       role: "lead",
       token: lead.seatToken,
       engineVersion: String(ENGINE_VERSION),
@@ -259,5 +260,41 @@ describe("seat socket action frames", () => {
       type: "snapshot",
       snapshot: { sequence: 0 },
     });
+  });
+
+  it("keeps a whitespace-padded room code out of the socket error log line", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    // authenticate() trims the code, so a seat holder can connect with a
+    // newline padded onto their real code. The stored code must be the
+    // trimmed canonical code, or that newline splits the error log line.
+    const { socket, incoming, code } = await seatedLead("\n");
+    await incoming.nextMessage();
+    await incoming.nextMessage();
+
+    const closed = new Promise<number>((resolve) => {
+      socket.once("close", (closeCode) => resolve(closeCode));
+    });
+    const sender = (
+      socket as unknown as {
+        _sender: {
+          send(
+            data: Buffer,
+            opts: { binary: boolean; compress: boolean; fin: boolean; mask: boolean },
+            cb: () => void,
+          ): void;
+        };
+      }
+    )._sender;
+    sender.send(
+      Buffer.from([0xc3, 0x28]),
+      { binary: false, compress: false, fin: true, mask: true },
+      () => {},
+    );
+
+    expect(await closed).toBe(1007);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy).toHaveBeenCalledWith(
+      `[clave] seat socket error in room ${code}: Invalid WebSocket frame: invalid UTF-8 sequence`,
+    );
   });
 });
