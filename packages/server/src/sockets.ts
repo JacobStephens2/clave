@@ -87,21 +87,34 @@ export function attachGameSockets(server: Server, rooms: RoomManager): WebSocket
 
   sockets.on("connection", (socket) => {
     const client = clients.get(socket);
-    if (!client) return socket.close(4401, "Seat credentials missing");
-    // `ws` starts closing this socket before it emits `error` (1009 over
-    // maxPayload, 1007 on invalid UTF-8, and so on). Never throw from this
-    // listener: that skips the `close` cleanup below and, with no
-    // uncaughtException handler, one malformed frame would take down every
-    // room. Length closes are the cap working as intended; report the rest.
+    function dropClient(): void {
+      if (client && clients.delete(socket)) broadcastPresence(client.code);
+    }
+    // Every connection gets an `error` listener, seated or not: an
+    // unhandled `error` throws, and with no uncaughtException handler one
+    // bad socket would take down every room. Never throw from it either.
+    // `ws` starts closing the socket before it emits `error` for bad
+    // frames (1009 over maxPayload, 1007 on invalid UTF-8, and so on),
+    // but that close can wait on the peer, so drop the client entry here
+    // rather than in `close` and end the connection when `ws` has not
+    // already started ending it. Length closes are the cap working as
+    // intended; report the rest.
     socket.on("error", (error: Error) => {
-      if (
+      if (!(
         "code" in error &&
         (error.code === "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH" ||
           error.code === "WS_ERR_UNSUPPORTED_DATA_PAYLOAD_LENGTH")
-      )
-        return;
-      console.error(`[clave] seat socket error in room ${client.code}: ${error.message}`);
+      ))
+        console.error(
+          client
+            ? `[clave] seat socket error in room ${client.code}: ${error.message}`
+            : `[clave] seat socket error: ${error.message}`,
+        );
+      dropClient();
+      if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)
+        socket.terminate();
     });
+    if (!client) return socket.close(4401, "Seat credentials missing");
     send(socket, {
       type: "snapshot",
       snapshot: rooms.snapshot(client.code, client.role, client.seatToken),
@@ -126,10 +139,7 @@ export function attachGameSockets(server: Server, rooms: RoomManager): WebSocket
         });
       }
     });
-    socket.on("close", () => {
-      clients.delete(socket);
-      broadcastPresence(client.code);
-    });
+    socket.on("close", dropClient);
   });
 
   return sockets;

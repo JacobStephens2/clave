@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ENGINE_VERSION, GameActionSchema, type GameAction } from "@clave/engine";
 import { WebSocket, type RawData } from "ws";
 import { RoomDatabase } from "../src/database.js";
-import { RoomManager } from "../src/rooms.js";
+import { RoomManager, type SeatCredentials } from "../src/rooms.js";
 import { ACTION_FRAME_MAX_BYTES, attachGameSockets } from "../src/sockets.js";
 
 describe("seat socket action frames", () => {
@@ -33,33 +33,55 @@ describe("seat socket action frames", () => {
     code: string;
     seatToken: string;
     url: string;
+    followUrl: string;
+    serverSockets: WebSocket[];
   }> {
     database = new RoomDatabase(":memory:");
     const rooms = new RoomManager(database);
     const lead = rooms.create("lead", true);
-    rooms.join(lead.code, "follow");
+    const follow = rooms.join(lead.code, "follow");
     httpServer = createServer();
-    attachGameSockets(httpServer, rooms);
+    const wss = attachGameSockets(httpServer, rooms);
+    const serverSockets: WebSocket[] = [];
+    wss.on("connection", (serverSocket) => serverSockets.push(serverSocket));
     await new Promise<void>((resolve) => {
       httpServer!.listen(0, "127.0.0.1", () => resolve());
     });
     const address = httpServer.address();
     if (address === null || typeof address === "string") throw new Error("expected a TCP port");
-    const query = new URLSearchParams({
-      code: lead.code + codeSuffix,
-      role: "lead",
-      token: lead.seatToken,
-      engineVersion: String(ENGINE_VERSION),
-    });
-    const url = `ws://127.0.0.1:${address.port}/ws?${query}`;
+    const url = seatUrl(address.port, lead, codeSuffix);
+    const followUrl = seatUrl(address.port, follow);
     const socket = new WebSocket(url);
     openSockets.push(socket);
     const incoming = messageQueue(socket);
-    await new Promise<void>((resolve, reject) => {
+    await awaitOpen(socket);
+    return {
+      rooms,
+      socket,
+      incoming,
+      code: lead.code,
+      seatToken: lead.seatToken,
+      url,
+      followUrl,
+      serverSockets,
+    };
+  }
+
+  function seatUrl(port: number, seat: SeatCredentials, codeSuffix = ""): string {
+    const query = new URLSearchParams({
+      code: seat.code + codeSuffix,
+      role: seat.role,
+      token: seat.seatToken,
+      engineVersion: String(ENGINE_VERSION),
+    });
+    return `ws://127.0.0.1:${port}/ws?${query}`;
+  }
+
+  function awaitOpen(socket: WebSocket): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
       socket.once("open", () => resolve());
       socket.once("error", (error) => reject(error));
     });
-    return { rooms, socket, incoming, code: lead.code, seatToken: lead.seatToken, url };
   }
 
   function messageQueue(socket: WebSocket): {
@@ -258,10 +280,7 @@ describe("seat socket action frames", () => {
     const second = new WebSocket(url);
     openSockets.push(second);
     const secondIncoming = messageQueue(second);
-    await new Promise<void>((resolve, reject) => {
-      second.once("open", () => resolve());
-      second.once("error", (error) => reject(error));
-    });
+    await awaitOpen(second);
     expect(await secondIncoming.nextMessage()).toMatchObject({
       type: "snapshot",
       snapshot: { sequence: 0 },
@@ -302,5 +321,62 @@ describe("seat socket action frames", () => {
     expect(errorSpy).toHaveBeenCalledWith(
       `[clave] seat socket error in room ${code}: Invalid WebSocket frame: invalid UTF-8 sequence`,
     );
+  });
+
+  it("ends only the errored connection and removes its client entry", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { socket, incoming, code, followUrl, serverSockets } = await seatedLead();
+    await incoming.nextMessage();
+    await incoming.nextMessage();
+
+    const followSocket = new WebSocket(followUrl);
+    openSockets.push(followSocket);
+    const followIncoming = messageQueue(followSocket);
+    await awaitOpen(followSocket);
+    await followIncoming.nextMessage();
+    expect(await followIncoming.nextMessage()).toMatchObject({
+      type: "presence",
+      partner: "connected",
+    });
+    await incoming.nextMessage();
+
+    socket.send(legalAction);
+    expect(await incoming.nextMessage()).toMatchObject({
+      type: "snapshot",
+      snapshot: { sequence: 1 },
+    });
+    expect(await followIncoming.nextMessage()).toMatchObject({
+      type: "snapshot",
+      snapshot: { sequence: 1 },
+    });
+
+    // A per-connection error that `ws` has not already started closing:
+    // the handler itself must end this connection and drop its client
+    // entry, without disturbing the partner's connection or the server.
+    const closed = new Promise<number>((resolve) => {
+      socket.once("close", (closeCode) => resolve(closeCode));
+    });
+    serverSockets[0]!.emit("error", new Error("socket exploded"));
+
+    expect(await closed).toBe(1006);
+    expect(errorSpy).toHaveBeenCalledWith(
+      `[clave] seat socket error in room ${code}: socket exploded`,
+    );
+    expect(await followIncoming.nextMessage()).toMatchObject({
+      type: "presence",
+      partner: "away",
+    });
+
+    followSocket.send(
+      JSON.stringify({
+        type: "action",
+        sequence: 1,
+        action: { type: "CONFIRM_HAND", role: "follow" },
+      }),
+    );
+    expect(await followIncoming.nextMessage()).toMatchObject({
+      type: "snapshot",
+      snapshot: { sequence: 2 },
+    });
   });
 });
