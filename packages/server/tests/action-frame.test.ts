@@ -33,13 +33,17 @@ describe("seat socket action frames", () => {
     code: string;
     seatToken: string;
     url: string;
+    followUrl: string;
+    serverSockets: WebSocket[];
   }> {
     database = new RoomDatabase(":memory:");
     const rooms = new RoomManager(database);
     const lead = rooms.create("lead", true);
-    rooms.join(lead.code, "follow");
+    const follow = rooms.join(lead.code, "follow");
     httpServer = createServer();
-    attachGameSockets(httpServer, rooms);
+    const wss = attachGameSockets(httpServer, rooms);
+    const serverSockets: WebSocket[] = [];
+    wss.on("connection", (serverSocket) => serverSockets.push(serverSocket));
     await new Promise<void>((resolve) => {
       httpServer!.listen(0, "127.0.0.1", () => resolve());
     });
@@ -52,6 +56,13 @@ describe("seat socket action frames", () => {
       engineVersion: String(ENGINE_VERSION),
     });
     const url = `ws://127.0.0.1:${address.port}/ws?${query}`;
+    const followQuery = new URLSearchParams({
+      code: follow.code,
+      role: "follow",
+      token: follow.seatToken,
+      engineVersion: String(ENGINE_VERSION),
+    });
+    const followUrl = `ws://127.0.0.1:${address.port}/ws?${followQuery}`;
     const socket = new WebSocket(url);
     openSockets.push(socket);
     const incoming = messageQueue(socket);
@@ -59,7 +70,16 @@ describe("seat socket action frames", () => {
       socket.once("open", () => resolve());
       socket.once("error", (error) => reject(error));
     });
-    return { rooms, socket, incoming, code: lead.code, seatToken: lead.seatToken, url };
+    return {
+      rooms,
+      socket,
+      incoming,
+      code: lead.code,
+      seatToken: lead.seatToken,
+      url,
+      followUrl,
+      serverSockets,
+    };
   }
 
   function messageQueue(socket: WebSocket): {
@@ -302,5 +322,65 @@ describe("seat socket action frames", () => {
     expect(errorSpy).toHaveBeenCalledWith(
       `[clave] seat socket error in room ${code}: Invalid WebSocket frame: invalid UTF-8 sequence`,
     );
+  });
+
+  it("ends only the errored connection and removes its client entry", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { socket, incoming, code, followUrl, serverSockets } = await seatedLead();
+    await incoming.nextMessage();
+    await incoming.nextMessage();
+
+    const followSocket = new WebSocket(followUrl);
+    openSockets.push(followSocket);
+    const followIncoming = messageQueue(followSocket);
+    await new Promise<void>((resolve, reject) => {
+      followSocket.once("open", () => resolve());
+      followSocket.once("error", (error) => reject(error));
+    });
+    await followIncoming.nextMessage();
+    expect(await followIncoming.nextMessage()).toMatchObject({
+      type: "presence",
+      partner: "connected",
+    });
+    await incoming.nextMessage();
+
+    socket.send(legalAction);
+    expect(await incoming.nextMessage()).toMatchObject({
+      type: "snapshot",
+      snapshot: { sequence: 1 },
+    });
+    expect(await followIncoming.nextMessage()).toMatchObject({
+      type: "snapshot",
+      snapshot: { sequence: 1 },
+    });
+
+    // A per-connection error that `ws` has not already started closing:
+    // the handler itself must end this connection and drop its client
+    // entry, without disturbing the partner's connection or the server.
+    const closed = new Promise<number>((resolve) => {
+      socket.once("close", (closeCode) => resolve(closeCode));
+    });
+    serverSockets[0]!.emit("error", new Error("socket exploded"));
+
+    expect(await closed).toBe(1006);
+    expect(errorSpy).toHaveBeenCalledWith(
+      `[clave] seat socket error in room ${code}: socket exploded`,
+    );
+    expect(await followIncoming.nextMessage()).toMatchObject({
+      type: "presence",
+      partner: "away",
+    });
+
+    followSocket.send(
+      JSON.stringify({
+        type: "action",
+        sequence: 1,
+        action: { type: "CONFIRM_HAND", role: "follow" },
+      }),
+    );
+    expect(await followIncoming.nextMessage()).toMatchObject({
+      type: "snapshot",
+      snapshot: { sequence: 2 },
+    });
   });
 });
