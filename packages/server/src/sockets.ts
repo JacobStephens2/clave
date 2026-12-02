@@ -87,6 +87,9 @@ export function attachGameSockets(server: Server, rooms: RoomManager): WebSocket
 
   sockets.on("connection", (socket) => {
     const client = clients.get(socket);
+    function dropClient(): void {
+      if (client && clients.delete(socket)) broadcastPresence(client.code);
+    }
     // Every connection gets an `error` listener, seated or not: an
     // unhandled `error` throws, and with no uncaughtException handler one
     // bad socket would take down every room. Never throw from it either.
@@ -107,7 +110,7 @@ export function attachGameSockets(server: Server, rooms: RoomManager): WebSocket
             ? `[clave] seat socket error in room ${client.code}: ${error.message}`
             : `[clave] seat socket error: ${error.message}`,
         );
-      if (client && clients.delete(socket)) broadcastPresence(client.code);
+      dropClient();
       if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)
         socket.terminate();
     });
@@ -136,9 +139,7 @@ export function attachGameSockets(server: Server, rooms: RoomManager): WebSocket
         });
       }
     });
-    socket.on("close", () => {
-      if (clients.delete(socket)) broadcastPresence(client.code);
-    });
+    socket.on("close", dropClient);
   });
 
   return sockets;

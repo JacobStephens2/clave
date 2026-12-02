@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ENGINE_VERSION, GameActionSchema, type GameAction } from "@clave/engine";
 import { WebSocket, type RawData } from "ws";
 import { RoomDatabase } from "../src/database.js";
-import { RoomManager } from "../src/rooms.js";
+import { RoomManager, type SeatCredentials } from "../src/rooms.js";
 import { ACTION_FRAME_MAX_BYTES, attachGameSockets } from "../src/sockets.js";
 
 describe("seat socket action frames", () => {
@@ -49,27 +49,12 @@ describe("seat socket action frames", () => {
     });
     const address = httpServer.address();
     if (address === null || typeof address === "string") throw new Error("expected a TCP port");
-    const query = new URLSearchParams({
-      code: lead.code + codeSuffix,
-      role: "lead",
-      token: lead.seatToken,
-      engineVersion: String(ENGINE_VERSION),
-    });
-    const url = `ws://127.0.0.1:${address.port}/ws?${query}`;
-    const followQuery = new URLSearchParams({
-      code: follow.code,
-      role: "follow",
-      token: follow.seatToken,
-      engineVersion: String(ENGINE_VERSION),
-    });
-    const followUrl = `ws://127.0.0.1:${address.port}/ws?${followQuery}`;
+    const url = seatUrl(address.port, lead, codeSuffix);
+    const followUrl = seatUrl(address.port, follow);
     const socket = new WebSocket(url);
     openSockets.push(socket);
     const incoming = messageQueue(socket);
-    await new Promise<void>((resolve, reject) => {
-      socket.once("open", () => resolve());
-      socket.once("error", (error) => reject(error));
-    });
+    await awaitOpen(socket);
     return {
       rooms,
       socket,
@@ -80,6 +65,23 @@ describe("seat socket action frames", () => {
       followUrl,
       serverSockets,
     };
+  }
+
+  function seatUrl(port: number, seat: SeatCredentials, codeSuffix = ""): string {
+    const query = new URLSearchParams({
+      code: seat.code + codeSuffix,
+      role: seat.role,
+      token: seat.seatToken,
+      engineVersion: String(ENGINE_VERSION),
+    });
+    return `ws://127.0.0.1:${port}/ws?${query}`;
+  }
+
+  function awaitOpen(socket: WebSocket): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      socket.once("open", () => resolve());
+      socket.once("error", (error) => reject(error));
+    });
   }
 
   function messageQueue(socket: WebSocket): {
@@ -278,10 +280,7 @@ describe("seat socket action frames", () => {
     const second = new WebSocket(url);
     openSockets.push(second);
     const secondIncoming = messageQueue(second);
-    await new Promise<void>((resolve, reject) => {
-      second.once("open", () => resolve());
-      second.once("error", (error) => reject(error));
-    });
+    await awaitOpen(second);
     expect(await secondIncoming.nextMessage()).toMatchObject({
       type: "snapshot",
       snapshot: { sequence: 0 },
@@ -333,10 +332,7 @@ describe("seat socket action frames", () => {
     const followSocket = new WebSocket(followUrl);
     openSockets.push(followSocket);
     const followIncoming = messageQueue(followSocket);
-    await new Promise<void>((resolve, reject) => {
-      followSocket.once("open", () => resolve());
-      followSocket.once("error", (error) => reject(error));
-    });
+    await awaitOpen(followSocket);
     await followIncoming.nextMessage();
     expect(await followIncoming.nextMessage()).toMatchObject({
       type: "presence",
