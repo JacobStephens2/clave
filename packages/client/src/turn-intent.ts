@@ -100,6 +100,8 @@ export interface CallOffer {
 export interface CallPicker {
   readonly label: string;
   readonly options: readonly CallOffer[];
+  readonly outcome:
+    { readonly kind: "continues" } | { readonly kind: "lost"; readonly warning: string };
   /** What taking the song would have paid, when a call gives that up. */
   readonly givesUp: string | null;
   /**
@@ -659,7 +661,9 @@ function endLabel(view: PlayerSnapshot): string {
 }
 
 /** One call option read aloud whole, so a screen reader needs no visual scan. */
-function callSentence(option: Omit<CallOffer, "sentence">): string {
+function callSentence(option: Omit<CallOffer, "sentence">, outcome: CallPicker["outcome"]): string {
+  const ask = `${option.name}. Ask your partner to ${option.ask}.`;
+  if (outcome.kind === "lost") return `${ask} ${outcome.warning}`;
   const pays =
     option.style > 0 ? `Pays ${option.style} Style when answered.` : "Pays no Style of its own.";
   const pocket =
@@ -667,7 +671,7 @@ function callSentence(option: Omit<CallOffer, "sentence">): string {
       ? ` This song card favours it: ${option.inPocket} more Style.`
       : "";
   const chain = option.afinque > 0 ? ` The next answer in a row adds ${option.afinque} Style.` : "";
-  return `${option.name}. Ask your partner to ${option.ask}. ${pays}${pocket}${chain}`;
+  return `${ask} ${pays}${pocket}${chain}`;
 }
 
 /**
@@ -693,24 +697,32 @@ function callsClosed(view: PlayerSnapshot): { label: string; reason: string } | 
 function callPicker(view: PlayerSnapshot): CallPicker | null {
   if (view.calls.length === 0) return null;
   const inPocketStyle = view.rules.call?.inPocketStyle ?? 0;
+  const forecast = view.turn.ifCalledNow;
+  const outcome: CallPicker["outcome"] = forecast?.lost
+    ? { kind: "lost", warning: "Choosing a call here ends the dance before it is made." }
+    : { kind: "continues" };
+  const afinque =
+    forecast === undefined
+      ? view.afinque.ifCalledNow.nextBonus
+      : (forecast?.nextAnswer?.nextBonus ?? 0);
   const options = view.calls.flatMap<CallOffer>((call) => {
     const action = view.legalActions.find(
       (entry): entry is Extract<GameAction, { type: "END_DANCE" }> =>
         entry.type === "END_DANCE" && entry.callId === call.id,
     );
     if (!action) return [];
+    const favoured = outcome.kind === "continues" && call.favoured;
     const option = {
       callId: call.id,
       action,
       name: call.name,
       ask: call.ask,
       style: call.style,
-      favoured: call.favoured,
-      inPocket: call.favoured ? inPocketStyle : 0,
-      // The chain this 8-count will leave behind: the answer to this call lands after it.
-      afinque: view.afinque.ifCalledNow.nextBonus,
+      favoured,
+      inPocket: favoured ? inPocketStyle : 0,
+      afinque,
     };
-    return [{ ...option, sentence: callSentence(option) }];
+    return [{ ...option, sentence: callSentence(option, outcome) }];
   });
   const closed = options.length === 0 ? callsClosed(view) : null;
   if (options.length === 0 && closed === null) return null;
@@ -718,6 +730,7 @@ function callPicker(view: PlayerSnapshot): CallPicker | null {
   return {
     label: closed ? closed.label : "Make a call",
     options,
+    outcome,
     givesUp: given ? `A call gives up the song’s ${given}.` : null,
     // The sheet covers the banner, so the standing call's price is reprinted inside it: both
     // ways out of an 8-count with a call unmet name the same cost.

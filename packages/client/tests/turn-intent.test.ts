@@ -834,11 +834,19 @@ describe("ending the dance step", () => {
     // 8-count 5, "Stay close": +1 Connection for playing no Position, straight back out again.
     const state = establishedState();
     state.songIndex = 4;
+    state.shared.connection = 1;
     const view = snapshotFor(withCall(state, "call_002", true), "lead", content);
     expect(view.turn.songBonus).toEqual({ style: 0, connection: 1 });
     expect(view.turn.ifEndedNow).toEqual({ style: 0, connection: 0, lost: false });
-    expect(endControlOf(readDanceStep(view, NO_INTENT)).label).toBe(
-      "Dance the basic · drops the call",
+    const step = readDanceStep(view, NO_INTENT);
+    expect(endControlOf(step).label).toBe("Dance the basic · drops the call");
+    const picker = pickerOf(step);
+    expect(picker.outcome).toEqual({
+      kind: "lost",
+      warning: "Choosing a call here ends the dance before it is made.",
+    });
+    expect(picker.options.map((option) => option.action)).toEqual(
+      view.legalActions.filter((action) => action.type === "END_DANCE" && action.callId !== null),
     );
   });
 
@@ -938,7 +946,8 @@ describe("ending the dance step", () => {
     });
     state.shared.afinque = 2;
     const view = snapshotFor(state, "lead", content);
-    expect(view.afinque.ifCalledNow.links).toBe(2);
+    // The named-call projection owns the preview when both wire fields are present.
+    view.afinque.ifCalledNow = { links: 0, nextBonus: 0 };
     const picker = pickerOf(readDanceStep(view, NO_INTENT));
     const option = picker.options.find((entry) => entry.callId === "call_006")!;
     expect(option.afinque).toBe(1);

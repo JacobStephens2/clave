@@ -291,6 +291,11 @@ export function afinqueBonus(links: number, contentSet: ContentSet): number {
   return callRules(contentSet)?.afinqueBonus[links - 1] ?? 0;
 }
 
+/** The link that answering a call reaches, including when the run is already at its cap. */
+export function nextAfinqueLink(links: number, contentSet: ContentSet): number {
+  return Math.min(links + 1, afinqueCap(contentSet));
+}
+
 function breakAfinque(state: GameState): void {
   state.shared.afinque = 0;
 }
@@ -620,7 +625,7 @@ function applyCallOutcome(
   const definition = callDefinition(contentSet, standing.callId);
   if (!rules || !definition) return;
   if (state.turnDance.callAnswered) {
-    state.shared.afinque = Math.min(afinqueCap(contentSet), state.shared.afinque + 1);
+    state.shared.afinque = nextAfinqueLink(state.shared.afinque, contentSet);
     const earned =
       definition.style +
       afinqueBonus(state.shared.afinque, contentSet) +
@@ -1402,6 +1407,16 @@ function* singleCardCandidates(
     yield { action: actionForCard(instanceId), floorCard: { instanceId, type } };
 }
 
+/** The song first, followed by the named calls in their printed order. */
+export function* endDanceCandidates(
+  role: Role,
+  contentSet: ContentSet,
+): Generator<ActionOf<"END_DANCE">> {
+  yield { type: "END_DANCE", role, callId: null };
+  for (const option of contentSet.rules.call?.options ?? [])
+    yield { type: "END_DANCE", role, callId: option.id };
+}
+
 /**
  * Every action `role` could name from where its arguments come from, in `legalActions`' order.
  * Holds no rule: anything the reducer would reject is left to `checkAction`.
@@ -1455,9 +1470,7 @@ function* candidateActions(
         role,
         recoveryInstanceId,
       }));
-      yield { action: { type: "END_DANCE", role, callId: null } };
-      for (const option of contentSet.rules.call?.options ?? [])
-        yield { action: { type: "END_DANCE", role, callId: option.id } };
+      for (const action of endDanceCandidates(role, contentSet)) yield { action };
     }
   }
 

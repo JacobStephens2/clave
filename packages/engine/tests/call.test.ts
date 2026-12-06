@@ -540,14 +540,21 @@ describe("what the snapshot publishes about the call", () => {
     });
     // Answering it adds the fourth link, so the next answer in the row pays the fifth.
     const answering = danceMove(standing, ["mov_002"]);
-    expect(snapshotFor(answering, "follow", content).afinque.ifCalledNow).toEqual({
+    const answer = {
       links: 4,
       nextBonus: callRules.afinqueBonus[4],
-    });
+    };
+    const follow = snapshotFor(answering, "follow", content);
+    const lead = snapshotFor(answering, "lead", content);
+    expect(follow.afinque.ifCalledNow).toEqual(answer);
     // Both roles read the same projection: it judges the active player's dance, not the viewer's.
-    expect(snapshotFor(answering, "lead", content).afinque).toEqual(
-      snapshotFor(answering, "follow", content).afinque,
-    );
+    expect(lead.afinque).toEqual(follow.afinque);
+    expect(follow.turn.ifCalledNow).toEqual({ lost: false, nextAnswer: answer });
+    expect(lead.turn.ifCalledNow).toEqual(follow.turn.ifCalledNow);
+    const called = applyOk(answering, { type: "END_DANCE", role: "follow", callId: "call_002" });
+    expect(called.call?.callId).toBe("call_002");
+    expect(called.shared.afinque).toBe(answer.links);
+    expect(snapshotFor(called, "follow", content).turn.ifCalledNow).toBeNull();
 
     // With no call standing the run survives a Move and breaks on an 8-count without one.
     let quiet = applyOk(answering, { type: "END_DANCE", role: "follow", callId: null });
@@ -589,6 +596,54 @@ describe("what the snapshot publishes about the call", () => {
     ).toBeNull();
   });
 
+  it("forecasts that Stay close saves the dance while every named call ends it", () => {
+    const standing = countFive("call_003");
+    standing.shared.connection = 1;
+    const danced = danceMove(standing, ["mov_002"]);
+    const follow = snapshotFor(danced, "follow", content);
+    const lead = snapshotFor(danced, "lead", content);
+    expect(follow.call?.met).toBe(false);
+    expect(follow.turn).toMatchObject({
+      songBonus: { style: 0, connection: 1 },
+      ifEndedNow: { style: 0, connection: 0, lost: false },
+      ifCalledNow: { lost: true, nextAnswer: null },
+    });
+    expect(lead.turn).toEqual(follow.turn);
+
+    const song = applyOk(danced, { type: "END_DANCE", role: "follow", callId: null });
+    expect(song.status).toBe("playing");
+    expect(song.shared.connection).toBe(1);
+    expect(song.danceHistory.at(-1)).toMatchObject({
+      callOutcome: "dropped",
+      songBonus: { style: 0, connection: 1 },
+    });
+
+    const named = follow.legalActions.filter(
+      (action) => action.type === "END_DANCE" && action.callId !== null,
+    );
+    expect(named).toHaveLength(callRules.options.length);
+    for (const action of named) {
+      const called = applyOk(danced, action);
+      expect(called.status).toBe("lost");
+      expect(called.shared.connection).toBe(0);
+      expect(called.call).toBeNull();
+      expect(called.danceHistory.at(-1)).toMatchObject({
+        callOutcome: "dropped",
+        callMade: null,
+        songBonus: null,
+      });
+      expect(snapshotFor(called, "follow", content).turn.ifCalledNow).toBeNull();
+    }
+  });
+
+  it("publishes no named-call forecast at the phrase end or on an empty floor", () => {
+    const phraseEnd = callStands("call_003");
+    phraseEnd.songIndex = content.song.cards.length / 2 - 1;
+    phraseEnd.currentSongId = content.song.cards[phraseEnd.songIndex]!.id;
+    expect(snapshotFor(phraseEnd, "follow", content).turn.ifCalledNow).toBeNull();
+    expect(snapshotFor(readyGame(), "lead", content).turn.ifCalledNow).toBeNull();
+  });
+
   it("publishes each 8-count's own call facts: what it made, how it went, what it was paid", () => {
     const standing = callStands("call_002");
     const view = snapshotFor(
@@ -627,6 +682,7 @@ describe("what the snapshot publishes about the call", () => {
       ifCalledNow: { links: 0, nextBonus: 0 },
     });
     expect(view.rules.call).toBeNull();
+    expect(view.turn.ifCalledNow).toBeNull();
     expect(view.legalActions.some((action) => action.type === "END_DANCE")).toBe(true);
   });
 });

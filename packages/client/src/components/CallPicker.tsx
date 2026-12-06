@@ -97,7 +97,11 @@ export function CallSheet({
           <div>
             <small>Say it with the dance</small>
             <h2 id="call-sheet-title">Make a call</h2>
-            <p>Your partner answers it on the next 8-count.</p>
+            <p>
+              {picker.outcome.kind === "lost"
+                ? picker.outcome.warning
+                : "Your partner answers it on the next 8-count."}
+            </p>
           </div>
           <button type="button" className="inspector-close" onClick={onClose}>
             Close
@@ -130,11 +134,13 @@ export function CallSheet({
                 <span className="call-option-ask" aria-hidden="true">
                   {option.ask}
                 </span>
-                <span className="call-option-pays" aria-hidden="true">
-                  <b>{option.style > 0 ? `${option.style} Style` : "No Style"}</b>
-                  {option.inPocket > 0 && <i>{`★ +${option.inPocket} in the pocket`}</i>}
-                  {option.afinque > 0 && <i>{`+${option.afinque} afinque`}</i>}
-                </span>
+                {picker.outcome.kind === "continues" && (
+                  <span className="call-option-pays" aria-hidden="true">
+                    <b>{option.style > 0 ? `${option.style} Style` : "No Style"}</b>
+                    {option.inPocket > 0 && <i>{`★ +${option.inPocket} in the pocket`}</i>}
+                    {option.afinque > 0 && <i>{`+${option.afinque} afinque`}</i>}
+                  </span>
+                )}
               </button>
             </li>
           ))}
