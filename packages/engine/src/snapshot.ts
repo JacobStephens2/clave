@@ -13,6 +13,7 @@ import {
   applyAction,
   callDefinition,
   callMet,
+  endDanceCandidates,
   songBonusFor,
   standingCall,
 } from "./game.js";
@@ -138,8 +139,8 @@ export interface PlayerSnapshot {
   calls: { id: string; name: string; ask: string; style: number; favoured: boolean }[];
   /**
    * The run of answered calls: how long it is, how long it can get, what answering the call
-   * standing over this 8-count would pay, and — for a call made as this 8-count ends — the run
-   * this 8-count will leave behind with what the answer to that call would then pay.
+   * standing over this 8-count would pay. The legacy `ifCalledNow` reads the run after
+   * taking the song. Use `turn.ifCalledNow` for the named-call forecast.
    */
   afinque: {
     links: number;
@@ -149,13 +150,15 @@ export interface PlayerSnapshot {
   };
   /**
    * `songBonus` is what taking the song would pay the active player right now, and
-   * `ifEndedNow` what ending the 8-count here would pay in total — the song card and the call
+   * `ifEndedNow` what taking the song would pay in total — the song card and the call
    * standing over it together, netted and clamped as the engine applies them, with `lost` set
    * when the Connection it costs ends the dance. Null outside the active player's dance step.
    */
   turn: GameState["turnDance"] & {
     songBonus: BonusEffect | null;
     ifEndedNow: { style: number; connection: number; lost: boolean } | null;
+    /** Null if no named call is legal. Older v6 servers omit this field. */
+    ifCalledNow?: { lost: boolean; nextAnswer: { links: number; nextBonus: number } | null } | null;
   };
   signal: { role: Role; card: CardView } | null;
   legalActions: GameAction[];
@@ -193,18 +196,24 @@ function callView(state: GameState, contentSet: ContentSet): PlayerSnapshot["cal
 }
 
 /**
- * The 8-count as it would stand if the active player ended it here, run through the reducer
- * rather than restated: the order the song card and the call resolve in, the Connection ceiling
- * and the loss at zero are the engine's own. Null when there is no dance step to end.
+ * Run both ways the active player can end the 8-count through the reducer. The first
+ * accepted named call represents them all: its ID only matters after the loss check.
  */
-function endedNow(state: GameState, contentSet: ContentSet): GameState | null {
-  if (state.status !== "playing" || state.phase !== "dance") return null;
-  const ended = applyAction(
-    state,
-    { type: "END_DANCE", role: state.activeRole, callId: null },
-    contentSet,
-  );
-  return ended.ok ? ended.state : null;
+function endDanceResults(state: GameState, contentSet: ContentSet) {
+  let songResult: GameState | null = null;
+  let callResult: GameState | null = null;
+  if (state.status === "playing" && state.phase === "dance") {
+    for (const action of endDanceCandidates(state.activeRole, contentSet)) {
+      const result = applyAction(state, action, contentSet);
+      if (!result.ok) continue;
+      if (action.callId === null) songResult = result.state;
+      else {
+        callResult = result.state;
+        break;
+      }
+    }
+  }
+  return { songResult, callResult };
 }
 
 function cardView(
@@ -235,9 +244,12 @@ export function snapshotFor(
     ? (contentSet.rules.ratings.find((entry) => entry.name === state.rating) ?? null)
     : null;
   const cap = afinqueCap(contentSet);
-  // Both projections read the active player's dance, so both roles' snapshots are identical.
-  const ended = endedNow(state, contentSet);
-  const linksAfter = ended ? ended.shared.afinque : state.shared.afinque;
+  const answerAt = (links: number) => ({
+    links,
+    nextBonus: afinqueBonus(Math.min(links + 1, cap), contentSet),
+  });
+  // Both viewers see the same forecasts for the active player's choices.
+  const { songResult, callResult } = endDanceResults(state, contentSet);
 
   return {
     engineVersion: state.engineVersion,
@@ -351,20 +363,23 @@ export function snapshotFor(
     afinque: {
       links: state.shared.afinque,
       cap,
-      nextBonus: afinqueBonus(Math.min(state.shared.afinque + 1, cap), contentSet),
-      ifCalledNow: {
-        links: linksAfter,
-        nextBonus: afinqueBonus(Math.min(linksAfter + 1, cap), contentSet),
-      },
+      nextBonus: answerAt(state.shared.afinque).nextBonus,
+      ifCalledNow: answerAt(songResult?.shared.afinque ?? state.shared.afinque),
     },
     turn: {
       ...state.turnDance,
       songBonus: songBonusFor(state, state.activeRole, contentSet),
-      ifEndedNow: ended
+      ifEndedNow: songResult
         ? {
-            style: ended.shared.style - state.shared.style,
-            connection: ended.shared.connection - state.shared.connection,
-            lost: ended.status === "lost",
+            style: songResult.shared.style - state.shared.style,
+            connection: songResult.shared.connection - state.shared.connection,
+            lost: songResult.status === "lost",
+          }
+        : null,
+      ifCalledNow: callResult
+        ? {
+            lost: callResult.status === "lost",
+            nextAnswer: callResult.call ? answerAt(callResult.shared.afinque) : null,
           }
         : null,
     },

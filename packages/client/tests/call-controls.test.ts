@@ -27,7 +27,7 @@ function applyOk(state: GameState, action: GameAction): GameState {
 }
 
 /** The Lead's dance step on an established floor, optionally with a call standing over it. */
-function danceView(callId?: string): PlayerSnapshot {
+function danceState(callId?: string): GameState {
   let state = createGame({ seed: 42, content });
   state = applyOk(state, { type: "CONFIRM_HAND", role: "lead" });
   state = applyOk(state, { type: "CONFIRM_HAND", role: "follow" });
@@ -39,7 +39,11 @@ function danceView(callId?: string): PlayerSnapshot {
   state.table.position = { instanceId: "previous-position", cardId: "pos_001", owner: "follow" };
   if (callId)
     state.call = { byRole: "follow", callId, forSongIndex: state.songIndex, inPocket: true };
-  return snapshotFor(state, "lead", content);
+  return state;
+}
+
+function danceView(callId?: string): PlayerSnapshot {
+  return snapshotFor(danceState(callId), "lead", content);
 }
 
 let root: Root | undefined;
@@ -78,6 +82,79 @@ describe("the call sheet", () => {
     expect(document.activeElement).toBe(options[0]);
     expect(element.querySelector(".call-sheet")?.getAttribute("role")).toBe("dialog");
     expect(element.querySelector(".call-option.favoured")?.textContent).toContain("Stay with me");
+  });
+
+  it("warns that choosing a call ends the dance and still submits the chosen call", async () => {
+    const state = danceState();
+    state.songIndex = 4;
+    state.currentSongId = "song_005";
+    state.shared.connection = 1;
+    state.call = { byRole: "follow", callId: "call_005", forSongIndex: 4, inPocket: false };
+    const view = snapshotFor(state, "lead", content);
+    const picker = readDanceStep(view, NO_INTENT).telling!.picker!;
+    const chosen: GameAction[] = [];
+    const element = await render(
+      createElement(CallSheet, {
+        picker,
+        onChoose: (action) => chosen.push(action),
+        onClose: () => undefined,
+      }),
+    );
+
+    const warning = "Choosing a call here ends the dance before it is made.";
+    expect(element.querySelector(".call-sheet-heading p")?.textContent).toBe(warning);
+    expect(element.textContent).not.toContain("Your partner answers it on the next 8-count.");
+    expect(
+      element.querySelector(".call-option-pays, .call-favoured, .call-option.favoured"),
+    ).toBeNull();
+    expect(element.querySelector(".call-sheet-trade")?.textContent).toBe(
+      "A call gives up the song’s +1 Connection.",
+    );
+    expect(element.querySelector(".call-sheet-price")?.textContent).toContain(
+      "Unanswered: −1 Connection",
+    );
+    const buttons = [...element.querySelectorAll<HTMLButtonElement>(".call-option")];
+    expect(buttons).toHaveLength(view.calls.length);
+    for (const [index, button] of buttons.entries()) {
+      const call = view.calls[index]!;
+      expect(button.textContent).toContain(call.name);
+      expect(button.textContent).toContain(call.ask);
+      expect(button.getAttribute("aria-label")).toBe(
+        `${call.name}. Ask your partner to ${call.ask}. ${warning}`,
+      );
+      expect(button.disabled).toBe(false);
+    }
+    expect(document.activeElement).toBe(buttons[0]);
+    const favoured = view.calls.findIndex((call) => call.favoured);
+    await act(async () => buttons[favoured]!.click());
+    expect(chosen).toEqual([{ type: "END_DANCE", role: "lead", callId: "call_005" }]);
+  });
+
+  it("keeps the original presentation when an older server omits the named-call forecast", async () => {
+    const state = applyOk(danceState(), {
+      type: "PLAY_MOVE",
+      role: "lead",
+      moveInstanceId: "lead-hand-mov_002",
+    });
+    state.shared.afinque = 2;
+    const view = snapshotFor(state, "lead", content);
+    delete view.turn.ifCalledNow;
+    const picker = readDanceStep(view, NO_INTENT).telling!.picker!;
+    const element = await render(
+      createElement(CallSheet, { picker, onChoose: () => undefined, onClose: () => undefined }),
+    );
+
+    expect(element.querySelector(".call-sheet-heading p")?.textContent).toBe(
+      "Your partner answers it on the next 8-count.",
+    );
+    const favoured = element.querySelector(".call-option.favoured");
+    expect(favoured?.textContent).toContain("Stay with me★");
+    expect(favoured?.querySelector(".call-option-pays")?.textContent).toBe(
+      "No Style★ +1 in the pocket+1 afinque",
+    );
+    expect(favoured?.getAttribute("aria-label")).toContain(
+      "This song card favours it: 1 more Style. The next answer in a row adds 1 Style.",
+    );
   });
 
   it("prints the standing call's price, which the open sheet has covered up", async () => {
