@@ -14,6 +14,7 @@ import {
   callDefinition,
   callMet,
   endDanceCandidates,
+  nextAfinqueLink,
   songBonusFor,
   standingCall,
 } from "./game.js";
@@ -246,7 +247,7 @@ export function snapshotFor(
   const cap = afinqueCap(contentSet);
   const answerAt = (links: number) => ({
     links,
-    nextBonus: afinqueBonus(Math.min(links + 1, cap), contentSet),
+    nextBonus: afinqueBonus(nextAfinqueLink(links, contentSet), contentSet),
   });
   // Both viewers see the same forecasts for the active player's choices.
   const { songResult, callResult } = endDanceResults(state, contentSet);

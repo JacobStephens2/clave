@@ -841,7 +841,10 @@ describe("ending the dance step", () => {
     const step = readDanceStep(view, NO_INTENT);
     expect(endControlOf(step).label).toBe("Dance the basic · drops the call");
     const picker = pickerOf(step);
-    expect(picker.warning).toBe("Choosing a call here ends the dance before it is made.");
+    expect(picker.outcome).toEqual({
+      kind: "lost",
+      warning: "Choosing a call here ends the dance before it is made.",
+    });
     expect(picker.options.map((option) => option.action)).toEqual(
       view.legalActions.filter((action) => action.type === "END_DANCE" && action.callId !== null),
     );

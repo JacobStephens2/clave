@@ -291,6 +291,11 @@ export function afinqueBonus(links: number, contentSet: ContentSet): number {
   return callRules(contentSet)?.afinqueBonus[links - 1] ?? 0;
 }
 
+/** The link that answering a call reaches, including when the run is already at its cap. */
+export function nextAfinqueLink(links: number, contentSet: ContentSet): number {
+  return Math.min(links + 1, afinqueCap(contentSet));
+}
+
 function breakAfinque(state: GameState): void {
   state.shared.afinque = 0;
 }
@@ -620,7 +625,7 @@ function applyCallOutcome(
   const definition = callDefinition(contentSet, standing.callId);
   if (!rules || !definition) return;
   if (state.turnDance.callAnswered) {
-    state.shared.afinque = Math.min(afinqueCap(contentSet), state.shared.afinque + 1);
+    state.shared.afinque = nextAfinqueLink(state.shared.afinque, contentSet);
     const earned =
       definition.style +
       afinqueBonus(state.shared.afinque, contentSet) +

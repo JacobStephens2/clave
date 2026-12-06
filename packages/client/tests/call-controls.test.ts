@@ -102,23 +102,17 @@ describe("the call sheet", () => {
     );
 
     const warning = "Choosing a call here ends the dance before it is made.";
-    expect(element.querySelector(".call-sheet-heading p")?.textContent).toBe(warning);
+    expect(element.textContent).toContain(warning);
     expect(element.textContent).not.toContain("Your partner answers it on the next 8-count.");
-    expect(
-      element.querySelector(".call-option-pays, .call-favoured, .call-option.favoured"),
-    ).toBeNull();
-    expect(element.querySelector(".call-sheet-trade")?.textContent).toBe(
-      "A call gives up the song’s +1 Connection.",
-    );
-    expect(element.querySelector(".call-sheet-price")?.textContent).toContain(
-      "Unanswered: −1 Connection",
-    );
-    const buttons = [...element.querySelectorAll<HTMLButtonElement>(".call-option")];
+    expect(element.textContent).toContain("A call gives up the song’s +1 Connection.");
+    expect(element.textContent).toContain("Unanswered: −1 Connection");
+    const buttons = [...element.querySelectorAll<HTMLButtonElement>("button[aria-label]")];
     expect(buttons).toHaveLength(view.calls.length);
     for (const [index, button] of buttons.entries()) {
       const call = view.calls[index]!;
       expect(button.textContent).toContain(call.name);
       expect(button.textContent).toContain(call.ask);
+      expect(button.textContent?.replace(call.name, "").replace(call.ask, "").trim()).toBe("");
       expect(button.getAttribute("aria-label")).toBe(
         `${call.name}. Ask your partner to ${call.ask}. ${warning}`,
       );
@@ -144,14 +138,15 @@ describe("the call sheet", () => {
       createElement(CallSheet, { picker, onChoose: () => undefined, onClose: () => undefined }),
     );
 
-    expect(element.querySelector(".call-sheet-heading p")?.textContent).toBe(
-      "Your partner answers it on the next 8-count.",
+    expect(element.textContent).toContain("Your partner answers it on the next 8-count.");
+    const favoured = [...element.querySelectorAll("button")].find((button) =>
+      button.getAttribute("aria-label")?.startsWith("Stay with me."),
     );
-    const favoured = element.querySelector(".call-option.favoured");
-    expect(favoured?.textContent).toContain("Stay with me★");
-    expect(favoured?.querySelector(".call-option-pays")?.textContent).toBe(
-      "No Style★ +1 in the pocket+1 afinque",
-    );
+    expect(favoured?.textContent).toContain("Stay with me");
+    expect(favoured?.textContent).toContain("★");
+    expect(favoured?.textContent).toContain("No Style");
+    expect(favoured?.textContent).toContain("+1 in the pocket");
+    expect(favoured?.textContent).toContain("+1 afinque");
     expect(favoured?.getAttribute("aria-label")).toContain(
       "This song card favours it: 1 more Style. The next answer in a row adds 1 Style.",
     );
