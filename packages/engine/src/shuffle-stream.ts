@@ -2,7 +2,13 @@ import { hkdf } from "@noble/hashes/hkdf.js";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { ShuffleSeedSchema, type ShuffleSeed, type ShuffleStreamState } from "./schemas.js";
+import {
+  ShuffleDomainSchema,
+  ShuffleSeedSchema,
+  ShuffleStreamStateSchema,
+  type ShuffleSeed,
+  type ShuffleStreamState,
+} from "./schemas.js";
 
 // The wide-entropy shuffle stream of ADR 0002, beside the legacy stream in rng.ts.
 // Synchronous pure JavaScript, so Node and browsers produce identical bytes.
@@ -24,29 +30,25 @@ function parseSeed(seed: ShuffleSeed): Uint8Array {
 }
 
 function parseDomain(domain: string): string {
-  if (typeof domain !== "string" || domain.length === 0) {
-    throw new Error("Shuffle stream domain must be a non-empty string.");
+  if (!ShuffleDomainSchema.safeParse(domain).success) {
+    throw new Error(
+      "Shuffle stream domain must be a lowercase ASCII identifier (a-z, then a-z, 0-9, - or _).",
+    );
   }
   return domain;
 }
 
+function parseState(state: ShuffleStreamState): ShuffleStreamState {
+  const parsed = ShuffleStreamStateSchema.safeParse(state);
+  if (!parsed.success) {
+    throw new Error(
+      "Shuffle stream state must be a version 1 state whose counters are non-negative safe integers.",
+    );
+  }
+  return parsed.data;
+}
+
 function counterFor(state: ShuffleStreamState, domain: string): number {
-  if (
-    typeof state !== "object" ||
-    state === null ||
-    state.version !== 1 ||
-    typeof state.counters !== "object" ||
-    state.counters === null
-  ) {
-    throw new Error("Shuffle stream state must be a version 1 state with counters.");
-  }
-  for (const [name, counter] of Object.entries(state.counters)) {
-    if (!Number.isSafeInteger(counter) || counter < 0) {
-      throw new Error(
-        `Shuffle stream state counter for domain "${name}" must be a non-negative safe integer.`,
-      );
-    }
-  }
   return Object.hasOwn(state.counters, domain) ? (state.counters[domain] ?? 0) : 0;
 }
 
@@ -61,9 +63,10 @@ export function shuffleFromStream<T>(
 ): { items: T[]; state: ShuffleStreamState } {
   const seed = parseSeed(options.seed);
   const domain = parseDomain(options.domain);
-  const counter = counterFor(options.state, domain);
+  const state = parseState(options.state);
+  const counter = counterFor(state, domain);
   const shuffled = [...items];
-  if (shuffled.length < 2) return { items: shuffled, state: options.state };
+  if (shuffled.length < 2) return { items: shuffled, state };
 
   const domainKey = hkdf(sha256, seed, SALT, new TextEncoder().encode(domain), 32);
   let nextBlock = counter;
@@ -105,6 +108,6 @@ export function shuffleFromStream<T>(
 
   return {
     items: shuffled,
-    state: { version: 1, counters: { ...options.state.counters, [domain]: nextBlock } },
+    state: { version: 1, counters: { ...state.counters, [domain]: nextBlock } },
   };
 }

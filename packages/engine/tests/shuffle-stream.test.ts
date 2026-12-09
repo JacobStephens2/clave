@@ -11,8 +11,9 @@ import {
   type ShuffleStreamState,
 } from "../src/index.js";
 
-// The golden permutations below were computed with an independent implementation of
-// ADR 0002 (Python hashlib/hmac, manual HKDF), not with this module.
+// The golden permutations below come from the independent implementation of ADR 0002
+// in scripts/shuffle-stream-vectors.py (Python standard library), not from this module.
+// `python3 scripts/shuffle-stream-vectors.py` re-prints them.
 const SEED = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 const LONG_SEED =
   "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f" +
@@ -171,17 +172,11 @@ describe("shuffle stream · behaviour", () => {
     });
   });
 
-  it("stores counters for prototype-named domains as own properties", () => {
-    const result = shuffleFromStream(TEN, {
-      seed: SEED,
-      state: createShuffleStreamState(),
-      domain: "__proto__",
-    });
-    expect(Object.hasOwn(result.state.counters, "__proto__")).toBe(true);
-    expect(Reflect.get(result.state.counters, "__proto__")).toBe(2);
-    expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
-    const again = shuffleFromStream(TEN, { seed: SEED, state: result.state, domain: "__proto__" });
-    expect(again.items).not.toEqual(result.items);
+  it("hands back a state the caller can mutate without touching the input state", () => {
+    const state = createShuffleStreamState();
+    const result = shuffleFromStream(["only"], { seed: SEED, state, domain: "starter-lead" });
+    result.state.counters["starter-lead"] = 99;
+    expect(state).toEqual({ version: 1, counters: {} });
   });
 });
 
@@ -216,9 +211,16 @@ describe("shuffle stream · rejection", () => {
     ).toThrow(/seed/);
   });
 
-  it("rejects an empty domain", () => {
+  it.each([
+    ["empty", ""],
+    ["prototype-named", "__proto__"],
+    ["a lone surrogate", "\uD800"],
+    ["a replacement character", "\uFFFD"],
+    ["uppercase", "Starter-Lead"],
+    ["spaced", "starter lead"],
+  ])("rejects a %s domain", (_label, domain) => {
     expect(() =>
-      shuffleFromStream(TEN, { seed: SEED, state: createShuffleStreamState(), domain: "" }),
+      shuffleFromStream(TEN, { seed: SEED, state: createShuffleStreamState(), domain }),
     ).toThrow(/domain/);
   });
 
@@ -227,12 +229,14 @@ describe("shuffle stream · rejection", () => {
     ["a negative counter", { version: 1, counters: { "starter-lead": -1 } }],
     ["a fractional counter", { version: 1, counters: { "starter-lead": 1.5 } }],
     ["an unsafe counter", { version: 1, counters: { "starter-lead": 2 ** 53 } }],
+    ["an empty-string counter domain", { version: 1, counters: { "": 3 } }],
+    ["counters as an array", { version: 1, counters: [1, 2] }],
   ])("rejects persisted state with %s", (_label, state) => {
     expect(ShuffleStreamStateSchema.safeParse(state).success).toBe(false);
     expect(() =>
       shuffleFromStream(TEN, {
         seed: SEED,
-        state: state as ShuffleStreamState,
+        state: state as unknown as ShuffleStreamState,
         domain: "starter-lead",
       }),
     ).toThrow(/state|counter/);

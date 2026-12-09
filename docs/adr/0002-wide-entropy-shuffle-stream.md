@@ -16,8 +16,10 @@ validates identically on both platforms with one regular expression
 (`/^(?:[0-9a-f]{2}){32,}$/`). Longer seeds are accepted as-is; the derivation below keys on
 the full byte string, so widening a minter later needs no format change.
 
-**Per-domain derivation.** Every shuffle names a domain (a non-empty string chosen by the
-caller, such as `starter-lead`). The domain key is
+**Per-domain derivation.** Every shuffle names a domain (a lowercase ASCII identifier
+matching `/^[a-z][a-z0-9_-]*$/`, chosen by the caller, such as `starter-lead`; the narrow
+grammar keeps the encoding of a domain injective and every domain safe as a JSON object key,
+and anything outside it is rejected). The domain key is
 `HKDF-SHA256(IKM = seed bytes, salt = "clave-shuffle-stream-v1", info = UTF-8(domain), L = 32)`
 from RFC 5869. Domains therefore derive separately: the outputs of one domain reveal nothing
 usable about another, and adding a domain never perturbs an existing one.
@@ -29,8 +31,9 @@ byte stream, turns each into an index in `[0, bound)` by rejection sampling (wor
 above `2^32 - (2^32 mod bound)` are discarded, so every index is equally likely), and runs
 Fisher-Yates from the last item down, as the legacy shuffle does. Published vectors pin the
 primitives in `packages/engine/tests/shuffle-stream.test.ts`: FIPS 180-4 SHA-256, RFC 4231
-HMAC-SHA-256 cases 1 and 2, and RFC 5869 HKDF-SHA-256 case 1; golden permutations computed
-with an independent implementation pin the composition.
+HMAC-SHA-256 cases 1 and 2, and RFC 5869 HKDF-SHA-256 case 1; golden permutations pin the
+composition, reproducible with the independent implementation in
+`scripts/shuffle-stream-vectors.py` (Python standard library only).
 
 **Persisted state.** The stream state is JSON of the shape
 `{"version": 1, "counters": {"<domain>": <integer>}}`, where each counter is the index of

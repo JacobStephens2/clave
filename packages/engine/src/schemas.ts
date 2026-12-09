@@ -15,11 +15,15 @@ export type Role = z.infer<typeof RoleSchema>;
 export const ShuffleSeedSchema = z.string().regex(/^(?:[0-9a-f]{2}){32,}$/);
 export type ShuffleSeed = z.infer<typeof ShuffleSeedSchema>;
 
+/** A shuffle stream domain: a lowercase ASCII identifier, safe as a JSON key (ADR 0002). */
+export const ShuffleDomainSchema = z.string().regex(/^[a-z][a-z0-9_-]*$/);
+export type ShuffleDomain = z.infer<typeof ShuffleDomainSchema>;
+
 /** The persisted shuffle stream state: each domain's next untouched block index (ADR 0002). */
 export const ShuffleStreamStateSchema = z.object({
   version: z.literal(1),
   counters: z.record(
-    z.string().min(1),
+    ShuffleDomainSchema,
     z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   ),
 });
