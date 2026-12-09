@@ -7,13 +7,14 @@ import {
   type GameAction,
   type PlayerSnapshot,
   type Role,
+  type ShuffleSeed,
 } from "@clave/engine";
 import type { GameEventType, RoomDatabase, RoomRecord, StoredRoom } from "./database.js";
 
 const now = (): string => new Date().toISOString();
 const token = (): string => randomBytes(16).toString("base64url");
 // 32 bytes as lowercase hex: a full-width shuffle stream seed (ADR 0002).
-const seed = (): string => randomBytes(32).toString("hex");
+const seed = (): ShuffleSeed => randomBytes(32).toString("hex");
 const roomCode = (): string => token().toUpperCase();
 
 export interface SeatCredentials {

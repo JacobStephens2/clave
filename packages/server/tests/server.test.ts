@@ -111,7 +111,7 @@ const storedV6Envelopes = JSON.parse(
 ) as { id: string; envelope: unknown }[];
 
 // A Room as a previous release stored it: its envelope goes in verbatim, ahead of any
-// RoomManager, so a manager restart is what loads it.
+// RoomManager, so a manager restart is what rehydrates it.
 function storePreviousVersionRoom(database: RoomDatabase, code: string, envelope: unknown): void {
   database.createRoom({
     code,
@@ -462,7 +462,7 @@ describe("authoritative room persistence", () => {
     database.close();
   });
 
-  it("plays a newly minted room through joining, actions, and reload on its minted seed", () => {
+  it("plays a newly minted room through joining, actions, and a manager restart on its minted seed", () => {
     const database = new RoomDatabase(":memory:");
     const rooms = new RoomManager(database);
     const lead = rooms.create("lead", true);
@@ -486,7 +486,7 @@ describe("authoritative room persistence", () => {
     }
     expect((database.getRoom(lead.code)!.envelope as ResumeEnvelope).seed).toBe(mintedSeed);
 
-    // Reload: a fresh manager rehydrates the stored room and the game plays on.
+    // A fresh manager rehydrates the stored room and the game plays on.
     const restarted = new RoomManager(database);
     const leadView = restarted.snapshot(lead.code, "lead", lead.seatToken);
     expect(leadView).toMatchObject({ status: "playing", sequence: 2 });
@@ -499,15 +499,15 @@ describe("authoritative room persistence", () => {
     expect(played.snapshot).toMatchObject({ phase: "lesson", sequence: 3 });
     expect((database.getRoom(lead.code)!.envelope as ResumeEnvelope).seed).toBe(mintedSeed);
 
-    const reloadedAgain = new RoomManager(database);
-    expect(reloadedAgain.snapshot(follow.code, "follow", follow.seatToken).sequence).toBe(3);
+    const restartedAgain = new RoomManager(database);
+    expect(restartedAgain.snapshot(follow.code, "follow", follow.seatToken).sequence).toBe(3);
     expect((database.getRoom(lead.code)!.envelope as ResumeEnvelope).seed).toBe(mintedSeed);
     expect(log).not.toHaveBeenCalled();
     database.close();
   });
 
   it.each(storedV6Envelopes.map((game): [string, unknown] => [game.id, game.envelope]))(
-    "loads a stored previous-version room (%s) to Unresumable without error",
+    "ends a stored previous-version room (%s) as Unresumable on a manager restart",
     (id, envelope) => {
       const database = new RoomDatabase(":memory:");
       const code = `V6-${id.toUpperCase()}`;
@@ -534,10 +534,10 @@ describe("authoritative room persistence", () => {
       );
       expect(() => restarted!.join(code, "follow")).toThrow(/ended/);
 
-      // The room it stored loads clean on the next restart: still Unresumable, no new log.
+      // The room it stored rehydrates cleanly on the next restart: still Unresumable, no new log.
       log.mockClear();
-      const reloadedAgain = new RoomManager(database);
-      expect(reloadedAgain.snapshot(code, "lead", "lead-seat-token").status).toBe("unresumable");
+      const restartedAgain = new RoomManager(database);
+      expect(restartedAgain.snapshot(code, "lead", "lead-seat-token").status).toBe("unresumable");
       expect(log).not.toHaveBeenCalled();
       database.close();
     },
