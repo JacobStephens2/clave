@@ -12,7 +12,8 @@ import type { GameEventType, RoomDatabase, RoomRecord, StoredRoom } from "./data
 
 const now = (): string => new Date().toISOString();
 const token = (): string => randomBytes(16).toString("base64url");
-const seed = (): number => randomBytes(4).readUInt32LE(0);
+// 32 bytes as lowercase hex: a full-width shuffle stream seed (ADR 0002).
+const seed = (): string => randomBytes(32).toString("hex");
 const roomCode = (): string => token().toUpperCase();
 
 export interface SeatCredentials {
