@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MusicButton, MusicProvider } from "../src/components/MusicPlayer.js";
 import { BAND_GAIN, FADE_SECONDS, LOOPS, MUSIC_KEY } from "../src/house-band.js";
 import { FakeAudioContext, installLocalStorage } from "./fake-audio.js";
+import { testSeed } from "./test-seed.js";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -27,7 +28,7 @@ function applyOk(state: GameState, role: "lead" | "follow"): GameState {
 
 /** A real dance to play under: dealt, confirmed, at the top of the cuerpo. */
 function playingView(): PlayerSnapshot {
-  const state = applyOk(applyOk(createGame({ seed: 42, content }), "lead"), "follow");
+  const state = applyOk(applyOk(createGame({ seed: testSeed(42), content }), "lead"), "follow");
   return snapshotFor(state, "lead", content);
 }
 
