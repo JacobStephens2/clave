@@ -3,7 +3,9 @@ import { stdin, stdout } from "node:process";
 import { applyEnvelopeAction, createEnvelope, envelopeSnapshot, type GameAction } from "./index.js";
 
 const terminal = createInterface({ input: stdin, output: stdout });
-let envelope = createEnvelope({ seed: 20260718 });
+// A fixed seed: the terminal table deals the same game every run.
+const TERMINAL_SEED = "c1a0e".padEnd(64, "0");
+let envelope = createEnvelope({ seed: TERMINAL_SEED });
 
 console.log(
   "\nCLAVE · terminal table\nChoose a legal action by number. Ctrl-C leaves the dance.\n",

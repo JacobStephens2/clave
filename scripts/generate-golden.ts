@@ -19,8 +19,8 @@ function commit(state: GameState, action: GameAction): GameState {
   return result.state;
 }
 
-function run(seed: number, strategy: Strategy) {
-  let state = createGame({ seed, content, contentHash });
+function run(label: number, strategy: Strategy) {
+  let state = createGame({ seed: testSeed(label), content, contentHash });
   const actions: GameAction[] = [];
   const take = (action: GameAction) => {
     state = commit(state, action);
@@ -113,8 +113,8 @@ function run(seed: number, strategy: Strategy) {
     take({ type: "END_LESSON", role });
   }
   return {
-    id: `${strategy}-${seed}`,
-    seed,
+    id: `${strategy}-${label}`,
+    seed: state.seed,
     strategy,
     ending: state.status,
     engineVersion: ENGINE_VERSION,
@@ -124,6 +124,9 @@ function run(seed: number, strategy: Strategy) {
     expectedStateHash: hashCanonical(state),
   };
 }
+
+// Fixed new-format test seeds: the label's value, zero-padded to 32 bytes of hex.
+const testSeed = (label: number): string => label.toString(16).padStart(64, "0");
 
 const output = `${JSON.stringify(
   [

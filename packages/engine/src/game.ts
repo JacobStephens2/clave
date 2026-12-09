@@ -13,10 +13,10 @@ import {
   type MoveCard,
   type Position,
 } from "@clave/content";
-import { shuffle } from "./rng.js";
 import {
   ENGINE_VERSION,
   GameActionSchema,
+  ShuffleSeedSchema,
   type ApplyResult,
   type CallOutcome,
   type CardInstance,
@@ -26,17 +26,36 @@ import {
   type PhraseStats,
   type PlayerState,
   type Role,
+  type ShuffleSeed,
+  type ShuffleStreamState,
   type StandingCall,
   type TurnCheckpoint,
   type TurnDance,
   otherRole,
 } from "./schemas.js";
+import { createShuffleStreamState, shuffleFromStream } from "./shuffle-stream.js";
 
 interface CreateGameOptions {
-  seed: number;
+  /** A shuffle stream seed (ADR 0002): lowercase hex, at least 256 bits. */
+  seed: ShuffleSeed;
   gameId?: string;
   content?: ContentSet;
   contentHash?: string;
+}
+
+/** Shuffles under `domain`, advancing that domain's counter in `stream` (ADR 0002). */
+function shuffledBy<T>(
+  stream: { seed: ShuffleSeed; shuffleState: ShuffleStreamState },
+  items: readonly T[],
+  domain: string,
+): T[] {
+  const shuffled = shuffleFromStream(items, {
+    seed: stream.seed,
+    state: stream.shuffleState,
+    domain,
+  });
+  stream.shuffleState = shuffled.state;
+  return shuffled.items;
 }
 
 class RuleViolation extends Error {
@@ -105,7 +124,13 @@ export function createGame(options: CreateGameOptions): GameState {
   const resolvedHash =
     options.contentHash ??
     (contentSet === defaultContent ? defaultContentHash : hashCanonical(contentSet));
-  let rngState = options.seed >>> 0;
+  if (!ShuffleSeedSchema.safeParse(options.seed).success) {
+    throw new Error("Game seed must be a lowercase hex string of at least 64 digits (256 bits).");
+  }
+  const seed = options.seed;
+  if (options.gameId?.toLowerCase().includes(seed))
+    throw new Error("A game identifier must not carry the seed.");
+  const stream = { seed, shuffleState: createShuffleStreamState() };
   let nextInstance = 1;
 
   const makeInstances = (role: Role, ids: readonly string[]): CardInstance[] =>
@@ -113,12 +138,11 @@ export function createGame(options: CreateGameOptions): GameState {
 
   const makePlayer = (role: Role): PlayerState => {
     const instances = makeInstances(role, expanded(contentSet.decks.starter));
-    const shuffled = shuffle(instances, rngState);
-    rngState = shuffled.state;
+    const shuffled = shuffledBy(stream, instances, `starter-${role}`);
     return {
       role,
-      hand: shuffled.items.splice(0, contentSet.rules.handSize),
-      drawPile: shuffled.items,
+      hand: shuffled.splice(0, contentSet.rules.handSize),
+      drawPile: shuffled,
       discardPile: [],
       money: contentSet.rules.startingMoney,
       mulliganUsed: false,
@@ -128,24 +152,29 @@ export function createGame(options: CreateGameOptions): GameState {
 
   const lead = makePlayer("lead");
   const follow = makePlayer("follow");
-  const intermediate = shuffle(expanded(contentSet.decks.intermediate), rngState);
-  rngState = intermediate.state;
-  const advanced = shuffle(expanded(contentSet.decks.advanced), rngState);
-  rngState = advanced.state;
-  const intermediateDeck = intermediate.items;
+  const intermediate = shuffledBy(
+    stream,
+    expanded(contentSet.decks.intermediate),
+    "market-intermediate",
+  );
+  const advanced = shuffledBy(stream, expanded(contentSet.decks.advanced), "market-advanced");
+  const intermediateDeck = intermediate;
   const market: Market = {
     intermediateDisplay: takeDisplay(intermediateDeck, 3),
     intermediateDeck,
     advancedDisplay: [],
-    advancedDeck: advanced.items,
+    advancedDeck: advanced,
   };
 
   return {
     engineVersion: ENGINE_VERSION,
     contentHash: resolvedHash,
-    gameId: options.gameId ?? `clave-${options.seed >>> 0}`,
-    seed: options.seed >>> 0,
-    rngState,
+    // Never the seed: the identifier is published in every Snapshot, the seed never is.
+    // "clave" is a placeholder for callers that supply no identifier (tests and tools);
+    // rooms and hot-seat games pass an opaque identifier of their own.
+    gameId: options.gameId ?? "clave",
+    seed,
+    shuffleState: stream.shuffleState,
     nextInstance,
     sequence: 0,
     status: "setup",
@@ -343,7 +372,7 @@ function snapshotCheckpoint(state: GameState): TurnCheckpoint {
     phrase: state.phrase,
     moveHistory: state.moveHistory,
     danceHistory: state.danceHistory,
-    rngState: state.rngState,
+    shuffleState: state.shuffleState,
     nextInstance: state.nextInstance,
     turnDance: state.turnDance,
     signal: state.signal,
@@ -701,9 +730,7 @@ function drawToHand(state: GameState, role: Role, contentSet: ContentSet): void 
   while (player.hand.length < contentSet.rules.handSize) {
     if (player.drawPile.length === 0) {
       if (player.discardPile.length === 0) break;
-      const shuffled = shuffle(player.discardPile, state.rngState);
-      state.rngState = shuffled.state;
-      player.drawPile = shuffled.items;
+      player.drawPile = shuffledBy(state, player.discardPile, `discard-${role}`);
       player.discardPile = [];
     }
     const next = player.drawPile.shift();
@@ -781,7 +808,7 @@ function restoreCheckpoint(state: GameState, saved: TurnCheckpoint): void {
   state.phrase = checkpoint.phrase;
   state.moveHistory = checkpoint.moveHistory;
   state.danceHistory = checkpoint.danceHistory;
-  state.rngState = checkpoint.rngState;
+  state.shuffleState = checkpoint.shuffleState;
   state.nextInstance = checkpoint.nextInstance;
   state.turnDance = checkpoint.turnDance;
   state.signal = null;
@@ -841,10 +868,9 @@ function checkMulligan(
   );
   return (state) => {
     const player = state.players[role];
-    const shuffled = shuffle([...player.hand, ...player.drawPile], state.rngState);
-    state.rngState = shuffled.state;
-    player.hand = shuffled.items.splice(0, contentSet.rules.handSize);
-    player.drawPile = shuffled.items;
+    const shuffled = shuffledBy(state, [...player.hand, ...player.drawPile], `mulligan-${role}`);
+    player.hand = shuffled.splice(0, contentSet.rules.handSize);
+    player.drawPile = shuffled;
     player.mulliganUsed = true;
     log(state, "system", `${roleName(role)} takes their one mulligan.`, role);
   };

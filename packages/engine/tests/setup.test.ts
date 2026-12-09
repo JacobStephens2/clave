@@ -1,12 +1,19 @@
 import { content } from "@clave/content";
 import { describe, expect, it } from "vitest";
-import { applyAction, createGame, legalActions } from "../src/index.js";
-import { applyOk, setHand } from "./helpers.js";
+import {
+  applyAction,
+  createEnvelope,
+  createGame,
+  GameStateSchema,
+  legalActions,
+  ShuffleSeedSchema,
+} from "../src/index.js";
+import { applyOk, setHand, testSeed } from "./helpers.js";
 
 describe("setup · rulebook §4", () => {
   it("builds deterministic starter decks, opening hands, scores, song, and markets", () => {
-    const left = createGame({ seed: 123, content });
-    const right = createGame({ seed: 123, content });
+    const left = createGame({ seed: testSeed(123), content });
+    const right = createGame({ seed: testSeed(123), content });
     expect(left).toEqual(right);
     expect(left.activeRole).toBe("lead");
     expect(left.players.lead.hand).toHaveLength(content.rules.handSize);
@@ -24,8 +31,48 @@ describe("setup · rulebook §4", () => {
     expect(left.songIndex).toBe(-1);
   });
 
+  it("carries the new seed and shuffle stream state, in the game and its checkpoint", () => {
+    const seed = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+    const state = createGame({ seed, content });
+    expect(state.seed).toBe(seed);
+    expect(state.shuffleState.version).toBe(1);
+    for (const domain of [
+      "starter-lead",
+      "starter-follow",
+      "market-intermediate",
+      "market-advanced",
+    ])
+      expect(state.shuffleState.counters[domain]).toEqual(expect.any(Number));
+    expect(GameStateSchema.parse(JSON.parse(JSON.stringify(state)))).toEqual(state);
+    // The identifier carries no seed: it is the one game field a Snapshot publishes.
+    expect(state.gameId).not.toContain(seed.slice(0, 32));
+
+    const started = applyOk(applyOk(state, { type: "CONFIRM_HAND", role: "lead" }), {
+      type: "CONFIRM_HAND",
+      role: "follow",
+    });
+    expect(started.checkpoint?.shuffleState).toEqual(started.shuffleState);
+
+    // Rebuilding from the stored seed alone reproduces the stored opening state.
+    expect(createGame({ seed: state.seed, content })).toEqual(state);
+  });
+
+  it("refuses a game identifier that carries the seed", () => {
+    const seed = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+    expect(() => createGame({ seed, gameId: `hot-${seed}`, content })).toThrow(/seed/);
+    expect(() => createGame({ seed, gameId: `hot-${seed.toUpperCase()}`, content })).toThrow(
+      /seed/,
+    );
+  });
+
+  it("rejects a numeric seed instead of expanding one", () => {
+    expect(() => createGame({ seed: 123 as unknown as string, content })).toThrow(/seed/);
+    expect(() => createEnvelope({ seed: 123 as unknown as string })).toThrow(/seed/);
+    expect(ShuffleSeedSchema.safeParse(123).success).toBe(false);
+  });
+
   it("permits one mulligan only when no Position and Move in hand match", () => {
-    let state = createGame({ seed: 8, content });
+    let state = createGame({ seed: testSeed(8), content });
     setHand(state, "lead", ["pos_001", "mov_013", "flo_001", "rec_001"]);
     expect(legalActions(state, "lead", content).some((action) => action.type === "MULLIGAN")).toBe(
       true,
@@ -37,7 +84,7 @@ describe("setup · rulebook §4", () => {
   });
 
   it("checks opening hands privately before the Lead reveals count one", () => {
-    let state = createGame({ seed: 9, content });
+    let state = createGame({ seed: testSeed(9), content });
     state = applyOk(state, { type: "CONFIRM_HAND", role: "lead" });
     expect(state.setupRole).toBe("follow");
     state = applyOk(state, { type: "CONFIRM_HAND", role: "follow" });
@@ -52,7 +99,7 @@ describe("setup · rulebook §4", () => {
   });
 
   it("keeps a Closed opening pair for either role without requiring an Open Move", () => {
-    let state = createGame({ seed: 8, content });
+    let state = createGame({ seed: testSeed(8), content });
     for (const role of ["lead", "follow"] as const) {
       setHand(state, role, ["pos_002", "mov_013", "flo_001", "rec_001"]);
       expect(legalActions(state, role, content).some((action) => action.type === "MULLIGAN")).toBe(
@@ -67,7 +114,7 @@ describe("setup · rulebook §4", () => {
   });
 
   it("lets the Lead choose Closed first and rejects a Move without an opening Position", () => {
-    let state = createGame({ seed: 9, content });
+    let state = createGame({ seed: testSeed(9), content });
     setHand(state, "lead", ["pos_001", "pos_002", "mov_001", "mov_013"]);
     expect(legalActions(state, "lead", content).some((action) => action.type === "MULLIGAN")).toBe(
       false,

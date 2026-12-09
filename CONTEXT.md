@@ -59,6 +59,12 @@ Turning a stored resume envelope back into a live one under the running engine; 
 decides and the action log only verifies it.
 _Avoid_: load, restore (a restore brings back a database backup)
 
+**Shuffle stream**:
+The deterministic stream that shuffles decks from a game's wide-entropy seed; each shuffle
+names a domain, derives separately under that domain, and advances that domain's persisted
+counter. Seed and counters stay in the Resume envelope and game state, never in a Snapshot.
+_Avoid_: RNG, randomizer; calling one domain's counter "the seed"
+
 **Replay origin**:
 The state an envelope's live action log replays from: a new game built from the seed, or the
 state rehydration last resumed from.

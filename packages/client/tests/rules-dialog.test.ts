@@ -6,6 +6,7 @@ import { createGame, snapshotFor } from "@clave/engine";
 import { afterEach, describe, expect, it } from "vitest";
 import { RulesButton, RulesProvider } from "../src/components/RulesDialog.js";
 import { useAppStore } from "../src/store.js";
+import { testSeed } from "./test-seed.js";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -86,7 +87,7 @@ describe("rulebook", () => {
       rules: { ...content.rules, stumble: { ...content.rules.stumble, defaultConnectionCost: 3 } },
     };
     expect(content.rules.stumble.defaultConnectionCost).not.toBe(3);
-    const state = createGame({ seed: 7, content: retuned });
+    const state = createGame({ seed: testSeed(7), content: retuned });
     const view = snapshotFor(state, "lead", retuned);
     expect(view.rules.stumble.defaultConnectionCost).toBe(3);
     useAppStore.setState({ snapshot: view });
@@ -112,7 +113,7 @@ describe("rulebook", () => {
     const rules = { ...content.rules };
     delete rules.lessonToDrawTop;
     const storedContent: ContentSet = { ...content, rules };
-    const state = createGame({ seed: 7, content: storedContent });
+    const state = createGame({ seed: testSeed(7), content: storedContent });
     const view = snapshotFor(state, "lead", storedContent);
     expect(view.rules.lessonToDrawTop).toBeNull();
     useAppStore.setState({ snapshot: view });
@@ -131,7 +132,7 @@ describe("rulebook", () => {
     const rules = { ...content.rules };
     delete rules.call;
     const plainContent: ContentSet = { ...content, rules };
-    const state = createGame({ seed: 7, content: plainContent });
+    const state = createGame({ seed: testSeed(7), content: plainContent });
     useAppStore.setState({ snapshot: snapshotFor(state, "lead", plainContent) });
 
     const host = await openRulebook();

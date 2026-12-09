@@ -1,6 +1,7 @@
 import { content } from "@clave/content";
 import { expect, test, type Page } from "@playwright/test";
-import { keepCompletionLocal } from "./game-states.js";
+import { OPENING_DEAL_SEED, keepCompletionLocal, seedDeal } from "./game-states.js";
+import { testSeed } from "../tests/test-seed.js";
 
 async function acceptPass(page: Page, role: "Lead" | "Follow") {
   await page.getByRole("button", { name: `I’m the ${role}` }).click();
@@ -33,28 +34,13 @@ async function finishSetup(page: Page) {
 }
 
 /**
- * Deals the same cards every game: the store seeds itself from `crypto.getRandomValues`.
- * Seed 1 opens the Lead with Closed Position, Open Position, Cross Body Lead — Closed and
- * Hand Twist; seed 5 ({@link BOTH_OPENINGS}) swaps the Flourish for Follow Left Turn, so
- * each Position has a Move of its own and neither opening is the only one.
+ * The deal that gives the Lead a Move from Open and a Move from Closed: the opening deal
+ * with Follow Left Turn in place of the Flourish, so neither opening is the only one.
  */
-async function seedDeal(page: Page, seed = 1) {
-  await page.addInitScript((value: number) => {
-    Object.defineProperty(globalThis.crypto, "getRandomValues", {
-      configurable: true,
-      value: (values: Uint32Array) => {
-        values.fill(value);
-        return values;
-      },
-    });
-  }, seed);
-}
-
-/** The deal that gives the Lead a Move from Open and a Move from Closed. */
-const BOTH_OPENINGS = 5;
+const BOTH_OPENINGS = testSeed(32);
 
 /** The deal whose first hand card is the deck's longest name, "Cross Body Lead — Closed". */
-const LONGEST_CARD_NAME = 4;
+const LONGEST_CARD_NAME = testSeed(28);
 
 /** Plays to the Lead's second 8-count, after the Follow's stumble cleared the floor. */
 async function reachEmptyFloor(page: Page) {
@@ -165,14 +151,8 @@ test("points at the real Llorarás without ever loading an embed", async ({ page
 
 test("plays procedural game cues and remembers the sound-effects preference", async ({ page }) => {
   await page.setViewportSize({ width: 1482, height: 1139 });
+  await seedDeal(page, OPENING_DEAL_SEED);
   await page.addInitScript(() => {
-    Object.defineProperty(globalThis.crypto, "getRandomValues", {
-      configurable: true,
-      value: (values: Uint32Array) => {
-        values.fill(1);
-        return values;
-      },
-    });
     const counter = window as typeof window & { __claveSfxStarts: number };
     counter.__claveSfxStarts = 0;
     const parameter = {
@@ -371,7 +351,7 @@ test("keeps result-screen card details modal and returns focus to the choreograp
   page,
 }) => {
   await keepCompletionLocal(page);
-  await seedDeal(page);
+  await seedDeal(page, OPENING_DEAL_SEED);
   await page.goto("/");
   await page.getByRole("button", { name: /Pass & play/ }).click();
   await finishSetup(page);
@@ -577,15 +557,7 @@ test("lets the Lead choose the first Position before its matching Move", async (
 
 test("stages Position then matching Move when a stumble empties the floor", async ({ page }) => {
   await page.setViewportSize({ width: 1482, height: 1139 });
-  await page.addInitScript(() => {
-    Object.defineProperty(globalThis.crypto, "getRandomValues", {
-      configurable: true,
-      value: (values: Uint32Array) => {
-        values.fill(1);
-        return values;
-      },
-    });
-  });
+  await seedDeal(page, OPENING_DEAL_SEED);
   await page.goto("/");
   await page.getByRole("button", { name: /Pass & play/ }).click();
   await finishSetup(page);
@@ -626,7 +598,7 @@ test("stages Position then matching Move when a stumble empties the floor", asyn
 });
 
 test("opens an empty floor from the enlarged cards without dragging", async ({ page }) => {
-  await seedDeal(page);
+  await seedDeal(page, OPENING_DEAL_SEED);
   await reachEmptyFloor(page);
 
   const positionSlot = page.locator('[data-slot="position"]');
@@ -657,7 +629,7 @@ test("opens an empty floor from the enlarged cards without dragging", async ({ p
 
 test("taps Stage Position and the matching Move on phone cards", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile-chrome", "Phone cards show their actions inline.");
-  await seedDeal(page);
+  await seedDeal(page, OPENING_DEAL_SEED);
   await page.goto("/");
   await page.getByRole("button", { name: /Pass & play/ }).click();
   await finishSetup(page);
@@ -678,7 +650,7 @@ test("taps Stage Position and the matching Move on phone cards", async ({ page }
 });
 
 test("offers a lesson from its enlarged card and explains when it cannot", async ({ page }) => {
-  await seedDeal(page);
+  await seedDeal(page, OPENING_DEAL_SEED);
   await page.goto("/");
   await page.getByRole("button", { name: /Pass & play/ }).click();
   await finishSetup(page);
@@ -712,7 +684,7 @@ test("offers a lesson from its enlarged card and explains when it cannot", async
 test("shows each score change, a landed song bonus, and a recap at the handoff", async ({
   page,
 }) => {
-  await seedDeal(page);
+  await seedDeal(page, OPENING_DEAL_SEED);
   await page.goto("/");
   await page.getByRole("button", { name: /Pass & play/ }).click();
   await finishSetup(page);
@@ -743,7 +715,7 @@ test("shows each score change, a landed song bonus, and a recap at the handoff",
 });
 
 test("keeps keyboard focus inside each overlay and returns it after", async ({ page }) => {
-  await seedDeal(page);
+  await seedDeal(page, OPENING_DEAL_SEED);
   await page.goto("/");
   await page.getByRole("button", { name: /Pass & play/ }).click();
   const focusIsBehindOverlay = () =>
@@ -778,7 +750,7 @@ test("keeps keyboard focus inside each overlay and returns it after", async ({ p
 });
 
 test("plays a card and signals with the keyboard alone", async ({ page }, testInfo) => {
-  await seedDeal(page);
+  await seedDeal(page, OPENING_DEAL_SEED);
   await page.goto("/");
   await page.getByRole("button", { name: /Pass & play/ }).click();
   await finishSetup(page);

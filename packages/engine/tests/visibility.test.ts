@@ -23,6 +23,32 @@ describe("visibility and signaling · rulebook §9", () => {
     expect(JSON.stringify(partnerSnapshot)).not.toContain(discarded.instanceId);
   });
 
+  it("carries no seed or shuffle stream state for either role", () => {
+    const state = readyGame("0123456789abcdef".repeat(4));
+    for (const role of ["lead", "follow"] as const) {
+      const snapshot = snapshotFor(state, role, content);
+      expect(snapshot).not.toHaveProperty("seed");
+      expect(snapshot).not.toHaveProperty("shuffleState");
+      const json = JSON.stringify(snapshot);
+      expect(json).not.toContain(state.seed);
+      expect(json).not.toContain(state.seed.slice(0, 32));
+      expect(json).not.toContain("shuffleState");
+      expect(json).not.toContain("counters");
+      for (const domain of [
+        "starter-lead",
+        "starter-follow",
+        "market-intermediate",
+        "market-advanced",
+        "mulligan-lead",
+        "mulligan-follow",
+        "discard-lead",
+        "discard-follow",
+      ])
+        expect(json).not.toContain(domain);
+      expect(snapshot.gameId).not.toContain(state.seed.slice(0, 32));
+    }
+  });
+
   it("reveals exactly the signaled card", () => {
     const state = readyGame();
     state.signal = { role: "lead", instanceId: state.players.lead.hand[0]!.instanceId };

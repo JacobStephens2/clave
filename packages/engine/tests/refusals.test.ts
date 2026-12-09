@@ -9,7 +9,7 @@ import {
   snapshotFor,
   type GameAction,
 } from "../src/index.js";
-import { applyOk, readyGame, setHand } from "./helpers.js";
+import { applyOk, readyGame, setHand, testSeed } from "./helpers.js";
 
 describe("snapshot refusal codes", () => {
   it("publishes the established-floor failure and omits an action the reducer accepts", () => {
@@ -65,7 +65,7 @@ describe("snapshot refusal codes", () => {
       ).ok,
     ).toBe(true);
     expect(view.engineVersion).toBe(state.engineVersion);
-    expect(ENGINE_VERSION).toBe(6);
+    expect(ENGINE_VERSION).toBe(7);
   });
 
   it("omits an empty-floor card when any opening pair passes", () => {
@@ -178,7 +178,7 @@ describe("snapshot refusal codes", () => {
       starter.cardId = addedMove.id;
       content.rules.handSize = content.decks.starter.reduce((total, { count }) => total + count, 0);
       const parsedCopy = ContentSetSchema.parse(content);
-      let state = createGame({ seed: 9, content, contentHash: hashCanonical(content) });
+      let state = createGame({ seed: testSeed(9), content, contentHash: hashCanonical(content) });
       state = applyOk(state, { type: "CONFIRM_HAND", role: "lead" });
       state = applyOk(state, { type: "CONFIRM_HAND", role: "follow" });
 
@@ -388,10 +388,10 @@ describe("snapshot refusal codes", () => {
   });
 
   it("does not store refusal codes in the resume envelope", () => {
-    const envelope = createEnvelope({ seed: 1 });
+    const envelope = createEnvelope({ seed: testSeed(1) });
     const stored = JSON.stringify(envelope);
     expect(stored).not.toContain("floorRefusals");
     expect(stored).not.toContain("lessonRefusals");
-    expect(envelope.engineVersion).toBe(6);
+    expect(envelope.engineVersion).toBe(ENGINE_VERSION);
   });
 });

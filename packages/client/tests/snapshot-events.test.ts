@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SnapshotCues } from "../src/components/SnapshotCues.js";
 import { SoundEffectsProvider } from "../src/components/SoundEffects.js";
 import { eventsBetween, type SnapshotEvent } from "../src/snapshot-events.js";
+import { testSeed } from "./test-seed.js";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -34,7 +35,7 @@ function applyOk(state: GameState, action: GameAction): GameState {
   return result.state;
 }
 
-function readyGame(seed = 42, gameId?: string): GameState {
+function readyGame(seed = testSeed(42), gameId?: string): GameState {
   let state = createGame(gameId === undefined ? { seed, content } : { seed, gameId, content });
   state = applyOk(state, { type: "CONFIRM_HAND", role: "lead" });
   return applyOk(state, { type: "CONFIRM_HAND", role: "follow" });
@@ -75,7 +76,10 @@ function step(
 }
 
 /** The Lead opens the floor from Open, dances, and calls over the Follow's next 8-count. */
-function callStands(callId: string, seed = 42): { events: SnapshotEvent[]; state: GameState } {
+function callStands(
+  callId: string,
+  seed = testSeed(42),
+): { events: SnapshotEvent[]; state: GameState } {
   let state = readyGame(seed);
   setHand(state, "lead", ["pos_001", "mov_002"]);
   state = applyOk(state, {
@@ -161,8 +165,8 @@ describe("snapshot events · the moments both devices cue", () => {
   });
 
   it("says nothing about a snapshot from another dance", () => {
-    const mine = readyGame(42, "hot-1");
-    const theirs = advanceTo(readyGame(7, "hot-2"), 3);
+    const mine = readyGame(testSeed(42), "hot-1");
+    const theirs = advanceTo(readyGame(testSeed(7), "hot-2"), 3);
     expect(eventsBetween(snapshotFor(mine, "lead"), snapshotFor(theirs, "lead"))).toEqual([]);
   });
 

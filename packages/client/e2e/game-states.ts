@@ -8,6 +8,7 @@ import {
   type ResumeEnvelope,
 } from "@clave/engine";
 import type { Page } from "@playwright/test";
+import { testSeed } from "../tests/test-seed.js";
 
 /**
  * Hot-seat states a spec would otherwise spend minutes clicking its way to — a call standing
@@ -19,8 +20,34 @@ import type { Page } from "@playwright/test";
 
 const HOTSEAT_KEY = "clave.hotseat.v1";
 
-/** The seeds tried, in order, until one reaches the moment a spec asked for. */
-const SEEDS = [101, 203, 307, 409, 511, 613, 719, 821, 923, 1031];
+/** The fixed new-format seeds tried, in order, until one reaches the moment a spec asked for. */
+const SEEDS = [101, 203, 307, 409, 511, 613, 719, 821, 923, 1031].map(testSeed);
+
+/**
+ * The fixed deal most specs open with. It gives the Lead Hand Twist, Cross Body Lead -
+ * Closed, Closed Position and Open Position, so the first Position in hand matches the
+ * hand's only Move, and the Follow a Move she can dance from Closed.
+ */
+export const OPENING_DEAL_SEED = testSeed(20);
+
+/**
+ * Deals the same cards every game: the store mints its seed from 32 bytes of
+ * `crypto.getRandomValues`, so this fixes that draw to `seed`'s bytes. Any other draw
+ * (the game's opaque identifier) gets a fixed byte of its own, never the seed's.
+ */
+export async function seedDeal(page: Page, seed: string): Promise<void> {
+  await page.addInitScript((hex: string) => {
+    const seedBytes = Uint8Array.from(hex.match(/.{2}/g) ?? [], (pair) => parseInt(pair, 16));
+    Object.defineProperty(globalThis.crypto, "getRandomValues", {
+      configurable: true,
+      value: (values: Uint8Array) => {
+        if (values.byteLength === seedBytes.byteLength) values.set(seedBytes);
+        else values.fill(0xa5);
+        return values;
+      },
+    });
+  }, seed);
+}
 
 /**
  * A moment in a game, read from the active player's snapshot. The game it is read from
@@ -68,8 +95,8 @@ export function answeringPlay(envelope: ResumeEnvelope): GameAction | undefined 
   });
 }
 
-function play(seed: number, moment: Moment, manner: Manner): ResumeEnvelope | null {
-  let envelope = createEnvelope({ seed, gameId: `hot-${seed}` });
+function play(seed: string, moment: Moment, manner: Manner): ResumeEnvelope | null {
+  let envelope = createEnvelope({ seed, gameId: "hot-test" });
   let found: ResumeEnvelope | null = null;
 
   const view = () => snapshotFor(envelope.state, envelope.state.activeRole, content);

@@ -18,6 +18,7 @@ import {
   type HandOffer,
   type TurnIntent,
 } from "../src/turn-intent.js";
+import { testSeed } from "./test-seed.js";
 
 function applyOk(state: GameState, action: GameAction): GameState {
   const result = applyAction(state, action, content);
@@ -30,7 +31,7 @@ const id = (cardId: string) => `lead-hand-${cardId}`;
 
 /** An established Open floor before a Move, with a hand of known cards. */
 function establishedState(): GameState {
-  let state = createGame({ seed: 42, content });
+  let state = createGame({ seed: testSeed(42), content });
   state = applyOk(state, { type: "CONFIRM_HAND", role: "lead" });
   state = applyOk(state, { type: "CONFIRM_HAND", role: "follow" });
   state.players.lead.hand = ["pos_002", "mov_013", "pos_001", "mov_002", "rec_001"].map(
@@ -540,7 +541,7 @@ describe("the heading and the floor hint share one moment", () => {
   });
 
   it("grows no dance heading during the opening hand", () => {
-    const state = createGame({ seed: 42, content });
+    const state = createGame({ seed: testSeed(42), content });
     const lead = readDanceStep(snapshotFor(state, "lead", content), NO_INTENT);
     const follow = readDanceStep(snapshotFor(state, "follow", content), NO_INTENT);
     expect(lead.telling).toBeNull();

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { applyOk, readyGame, setHand } from "./helpers.js";
 
 describe("undo · FR-13", () => {
-  it("restores the active player's turn checkpoint, including score, hand, table, market, and RNG", () => {
+  it("restores the active player's turn checkpoint, including score, hand, table, market, and shuffle stream state", () => {
     let state = readyGame();
     setHand(state, "lead", ["mov_005", "pos_002", "flo_001", "pos_001"]);
     state.checkpoint = {
@@ -49,7 +49,7 @@ describe("undo · FR-13", () => {
         phrase: state.phrase,
         moveHistory: state.moveHistory,
         danceHistory: state.danceHistory,
-        rngState: state.rngState,
+        shuffleState: state.shuffleState,
         nextInstance: state.nextInstance,
         turnDance: state.turnDance,
         signal: state.signal,
