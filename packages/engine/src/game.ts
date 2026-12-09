@@ -13,7 +13,6 @@ import {
   type MoveCard,
   type Position,
 } from "@clave/content";
-import { shuffle } from "./rng.js";
 import {
   ENGINE_VERSION,
   GameActionSchema,
@@ -26,17 +25,29 @@ import {
   type PhraseStats,
   type PlayerState,
   type Role,
+  type ShuffleSeed,
   type StandingCall,
   type TurnCheckpoint,
   type TurnDance,
   otherRole,
 } from "./schemas.js";
+import {
+  createShuffleStreamState,
+  shuffleFromStream,
+  shuffleSeedFromLegacySeed,
+} from "./shuffle-stream.js";
 
 interface CreateGameOptions {
-  seed: number;
+  /** A shuffle stream seed, or a legacy numeric seed the temporary adapter expands. */
+  seed: ShuffleSeed | number;
   gameId?: string;
   content?: ContentSet;
   contentHash?: string;
+}
+
+/** The stored seed a game's options carry: numeric seeds expand through the temporary adapter. */
+function storedSeed(seed: ShuffleSeed | number): ShuffleSeed {
+  return typeof seed === "number" ? shuffleSeedFromLegacySeed(seed) : seed;
 }
 
 class RuleViolation extends Error {
@@ -105,20 +116,26 @@ export function createGame(options: CreateGameOptions): GameState {
   const resolvedHash =
     options.contentHash ??
     (contentSet === defaultContent ? defaultContentHash : hashCanonical(contentSet));
-  let rngState = options.seed >>> 0;
+  const seed = storedSeed(options.seed);
+  let shuffleState = createShuffleStreamState();
   let nextInstance = 1;
+
+  const shuffledBy = <T>(items: readonly T[], domain: string): T[] => {
+    const shuffled = shuffleFromStream(items, { seed, state: shuffleState, domain });
+    shuffleState = shuffled.state;
+    return shuffled.items;
+  };
 
   const makeInstances = (role: Role, ids: readonly string[]): CardInstance[] =>
     ids.map((cardId) => ({ instanceId: `${role}-${nextInstance++}`, cardId, owner: role }));
 
   const makePlayer = (role: Role): PlayerState => {
     const instances = makeInstances(role, expanded(contentSet.decks.starter));
-    const shuffled = shuffle(instances, rngState);
-    rngState = shuffled.state;
+    const shuffled = shuffledBy(instances, `starter-${role}`);
     return {
       role,
-      hand: shuffled.items.splice(0, contentSet.rules.handSize),
-      drawPile: shuffled.items,
+      hand: shuffled.splice(0, contentSet.rules.handSize),
+      drawPile: shuffled,
       discardPile: [],
       money: contentSet.rules.startingMoney,
       mulliganUsed: false,
@@ -128,24 +145,23 @@ export function createGame(options: CreateGameOptions): GameState {
 
   const lead = makePlayer("lead");
   const follow = makePlayer("follow");
-  const intermediate = shuffle(expanded(contentSet.decks.intermediate), rngState);
-  rngState = intermediate.state;
-  const advanced = shuffle(expanded(contentSet.decks.advanced), rngState);
-  rngState = advanced.state;
-  const intermediateDeck = intermediate.items;
+  const intermediate = shuffledBy(expanded(contentSet.decks.intermediate), "market-intermediate");
+  const advanced = shuffledBy(expanded(contentSet.decks.advanced), "market-advanced");
+  const intermediateDeck = intermediate;
   const market: Market = {
     intermediateDisplay: takeDisplay(intermediateDeck, 3),
     intermediateDeck,
     advancedDisplay: [],
-    advancedDeck: advanced.items,
+    advancedDeck: advanced,
   };
 
   return {
     engineVersion: ENGINE_VERSION,
     contentHash: resolvedHash,
-    gameId: options.gameId ?? `clave-${options.seed >>> 0}`,
-    seed: options.seed >>> 0,
-    rngState,
+    // Never the seed: the identifier is published in every Snapshot, the seed never is.
+    gameId: options.gameId ?? "clave",
+    seed,
+    shuffleState,
     nextInstance,
     sequence: 0,
     status: "setup",
@@ -343,7 +359,7 @@ function snapshotCheckpoint(state: GameState): TurnCheckpoint {
     phrase: state.phrase,
     moveHistory: state.moveHistory,
     danceHistory: state.danceHistory,
-    rngState: state.rngState,
+    shuffleState: state.shuffleState,
     nextInstance: state.nextInstance,
     turnDance: state.turnDance,
     signal: state.signal,
@@ -701,8 +717,12 @@ function drawToHand(state: GameState, role: Role, contentSet: ContentSet): void 
   while (player.hand.length < contentSet.rules.handSize) {
     if (player.drawPile.length === 0) {
       if (player.discardPile.length === 0) break;
-      const shuffled = shuffle(player.discardPile, state.rngState);
-      state.rngState = shuffled.state;
+      const shuffled = shuffleFromStream(player.discardPile, {
+        seed: state.seed,
+        state: state.shuffleState,
+        domain: `discard-${role}`,
+      });
+      state.shuffleState = shuffled.state;
       player.drawPile = shuffled.items;
       player.discardPile = [];
     }
@@ -781,7 +801,7 @@ function restoreCheckpoint(state: GameState, saved: TurnCheckpoint): void {
   state.phrase = checkpoint.phrase;
   state.moveHistory = checkpoint.moveHistory;
   state.danceHistory = checkpoint.danceHistory;
-  state.rngState = checkpoint.rngState;
+  state.shuffleState = checkpoint.shuffleState;
   state.nextInstance = checkpoint.nextInstance;
   state.turnDance = checkpoint.turnDance;
   state.signal = null;
@@ -841,8 +861,12 @@ function checkMulligan(
   );
   return (state) => {
     const player = state.players[role];
-    const shuffled = shuffle([...player.hand, ...player.drawPile], state.rngState);
-    state.rngState = shuffled.state;
+    const shuffled = shuffleFromStream([...player.hand, ...player.drawPile], {
+      seed: state.seed,
+      state: state.shuffleState,
+      domain: `mulligan-${role}`,
+    });
+    state.shuffleState = shuffled.state;
     player.hand = shuffled.items.splice(0, contentSet.rules.handSize);
     player.drawPile = shuffled.items;
     player.mulliganUsed = true;

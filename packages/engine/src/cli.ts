@@ -3,7 +3,9 @@ import { stdin, stdout } from "node:process";
 import { applyEnvelopeAction, createEnvelope, envelopeSnapshot, type GameAction } from "./index.js";
 
 const terminal = createInterface({ input: stdin, output: stdout });
-let envelope = createEnvelope({ seed: 20260718 });
+let envelope = createEnvelope({
+  seed: "2026071820260718202607182026071820260718202607182026071820260718",
+});
 
 console.log(
   "\nCLAVE · terminal table\nChoose a legal action by number. Ctrl-C leaves the dance.\n",

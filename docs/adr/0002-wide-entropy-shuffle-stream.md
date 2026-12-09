@@ -50,3 +50,13 @@ word size, rejection rule) changes every shuffle, so such a change takes a new s
 and a new salt, not an edit in place. No game uses this stream yet; switching games and
 envelopes over, minting seeds, and retiring the legacy stream are separate tickets, so this
 record and the module land first and can be reverted alone.
+
+**Status update.** Engine version 7 runs every game shuffle on this stream: the game,
+checkpoint, and Resume envelope schemas carry the hex seed and the persisted state above, and
+the shuffles name the domains `starter-lead`, `starter-follow`, `market-intermediate`,
+`market-advanced`, `mulligan-<role>`, and `discard-<role>`. An envelope stored by engine 6
+carries its numeric seed and shuffle state, which this release cannot read, so that game ends
+as **Unresumable** instead of continuing on a stream its decks were not shuffled by. Callers
+that still mint numeric seeds pass through a temporary deterministic adapter
+(`shuffleSeedFromLegacySeed`) until they mint full-width seeds, when the adapter and the
+legacy stream retire together.

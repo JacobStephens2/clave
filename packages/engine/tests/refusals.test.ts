@@ -65,7 +65,7 @@ describe("snapshot refusal codes", () => {
       ).ok,
     ).toBe(true);
     expect(view.engineVersion).toBe(state.engineVersion);
-    expect(ENGINE_VERSION).toBe(6);
+    expect(ENGINE_VERSION).toBe(7);
   });
 
   it("omits an empty-floor card when any opening pair passes", () => {
@@ -392,6 +392,6 @@ describe("snapshot refusal codes", () => {
     const stored = JSON.stringify(envelope);
     expect(stored).not.toContain("floorRefusals");
     expect(stored).not.toContain("lessonRefusals");
-    expect(envelope.engineVersion).toBe(6);
+    expect(envelope.engineVersion).toBe(ENGINE_VERSION);
   });
 });

@@ -7,7 +7,7 @@ import {
   SongIdSchema,
 } from "@clave/content";
 
-export const ENGINE_VERSION = 6;
+export const ENGINE_VERSION = 7;
 export const RoleSchema = z.enum(["lead", "follow"]);
 export type Role = z.infer<typeof RoleSchema>;
 
@@ -191,7 +191,7 @@ export const TurnCheckpointSchema = z.object({
   phrase: PhraseStatsSchema,
   moveHistory: z.array(MoveHistoryEntrySchema),
   danceHistory: z.array(DanceComboHistoryEntrySchema).default([]),
-  rngState: z.number().int().nonnegative(),
+  shuffleState: ShuffleStreamStateSchema,
   nextInstance: z.number().int().positive(),
   turnDance: TurnDanceSchema,
   signal: SignalSchema,
@@ -211,8 +211,8 @@ export const GameStateSchema = z.object({
   engineVersion: z.number().int().positive(),
   contentHash: z.string().regex(/^[a-f0-9]{64}$/),
   gameId: z.string().min(1),
-  seed: z.number().int().nonnegative(),
-  rngState: z.number().int().nonnegative(),
+  seed: ShuffleSeedSchema,
+  shuffleState: ShuffleStreamStateSchema,
   nextInstance: z.number().int().positive(),
   sequence: z.number().int().nonnegative(),
   status: z.enum(["setup", "playing", "completed", "lost", "unresumable"]),
@@ -291,7 +291,7 @@ export const ResumeEnvelopeSchema = z.object({
   engineVersion: z.number().int().positive(),
   contentHash: z.string().regex(/^[a-f0-9]{64}$/),
   contentBytes: z.string().min(1),
-  seed: z.number().int().nonnegative(),
+  seed: ShuffleSeedSchema,
   actions: z.array(GameActionSchema),
   state: GameStateSchema,
   // Absent: the live log replays from a new game built from the seed.

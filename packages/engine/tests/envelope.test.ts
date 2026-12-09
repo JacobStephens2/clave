@@ -7,8 +7,10 @@ import {
 } from "@clave/content";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import storedV6Games from "../fixtures/stored-v6-envelopes.json" with { type: "json" };
 import {
   ENGINE_VERSION,
+  ResumeEnvelopeSchema,
   applyEnvelopeAction,
   createEnvelope,
   createGame,
@@ -266,6 +268,25 @@ describe("resume envelope", () => {
     expect(second.kind).toBe("resumed");
     const continued = applied(second.envelope, { type: "END_DANCE", role: "follow", callId: null });
     expect(rehydrateEnvelope(stored(continued)).kind).toBe("resumed");
+  });
+
+  describe("an envelope stored by the previous engine version", () => {
+    // Genuine engine 6 envelopes: numeric seed, numeric shuffle state, engineVersion 6.
+    it.each(storedV6Games.map((game): [string, unknown] => [game.id, game.envelope]))(
+      "%s ends as Unresumable and rehydrates cleanly thereafter",
+      (_id, envelope) => {
+        const result = rehydrateEnvelope(stored(envelope));
+        expect(result.kind).toBe("unresumable");
+        expect(result.detail).toBe(UNREADABLE);
+        expect(ResumeEnvelopeSchema.safeParse(result.envelope).success).toBe(true);
+        for (const role of roles)
+          expect(envelopeSnapshot(result.envelope, role)).toMatchObject({
+            status: "unresumable",
+            terminalReason: UNREADABLE,
+          });
+        expect(rehydrateEnvelope(stored(result.envelope)).kind).toBe("resumed");
+      },
+    );
   });
 
   describe("an envelope this release cannot safely resume", () => {

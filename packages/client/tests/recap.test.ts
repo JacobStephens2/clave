@@ -16,7 +16,7 @@ import { LADDER_RUNGS } from "../src/rungs.js";
 /** The engine's own replays of whole games: the cheapest way to a real terminal snapshot. */
 interface GoldenReplay {
   id: string;
-  seed: number;
+  seed: string;
   ending: string;
   actions: GameAction[];
 }
