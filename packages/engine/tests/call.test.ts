@@ -1,7 +1,7 @@
 import { content, type ContentSet } from "@clave/content";
 import { describe, expect, it } from "vitest";
 import { applyAction, snapshotFor, type GameState } from "../src/index.js";
-import { applyOk, readyGame, setHand } from "./helpers.js";
+import { applyOk, readyGame, setHand, testSeed } from "./helpers.js";
 
 const callRules = content.rules.call!;
 const styleOf = (callId: string) => callRules.options.find((option) => option.id === callId)!.style;
@@ -14,7 +14,7 @@ function withoutCalls(): ContentSet {
 }
 
 /** The Lead opens the floor from Open, dances `moveCardId`, calls `callId`, and hands over. */
-function callStands(callId: string, moveCardId = "mov_002", seed = 42): GameState {
+function callStands(callId: string, moveCardId = "mov_002", seed = testSeed(42)): GameState {
   let state = readyGame(seed);
   setHand(state, "lead", ["pos_001", moveCardId]);
   const [position, move] = state.players.lead.hand;
@@ -229,7 +229,7 @@ describe("the call and the answer · rulebook §7.1", () => {
   });
 
   it("pays the Response song card for answering the call standing over you", () => {
-    let state = readyGame(7);
+    let state = readyGame(testSeed(7));
     state.songIndex = 14;
     state.currentSongId = "song_015";
     state.phrase.number = 2;
@@ -244,7 +244,7 @@ describe("the call and the answer · rulebook §7.1", () => {
   });
 
   it("offers the Response song card as soon as the dance answers the call", () => {
-    let state = readyGame(7);
+    let state = readyGame(testSeed(7));
     state.songIndex = 14;
     state.currentSongId = "song_015";
     state.phrase.number = 2;
@@ -331,7 +331,7 @@ describe("the call and the answer · rulebook §7.1", () => {
   });
 
   it("clears the standing call when the song ends", () => {
-    let state = readyGame(11);
+    let state = readyGame(testSeed(11));
     state.songIndex = 15;
     state.phrase.number = 2;
     state.table.position = { instanceId: "floor-open", cardId: "pos_001", owner: "follow" };

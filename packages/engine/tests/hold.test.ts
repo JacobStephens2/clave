@@ -1,10 +1,10 @@
 import { content } from "@clave/content";
 import { describe, expect, it } from "vitest";
 import { applyAction, snapshotFor, type GameState } from "../src/index.js";
-import { applyOk, readyGame, setHand } from "./helpers.js";
+import { applyOk, readyGame, setHand, testSeed } from "./helpers.js";
 
 /** A dance step with `cardId` on the floor, owned by the waiting partner. */
-function onFloor(cardId: string | null, seed = 42): GameState {
+function onFloor(cardId: string | null, seed = testSeed(42)): GameState {
   const state = readyGame(seed);
   if (cardId) state.table.position = { instanceId: "floor-card", cardId, owner: "follow" };
   return state;

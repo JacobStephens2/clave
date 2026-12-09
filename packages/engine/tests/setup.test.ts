@@ -2,17 +2,18 @@ import { content } from "@clave/content";
 import { describe, expect, it } from "vitest";
 import {
   applyAction,
+  createEnvelope,
   createGame,
   GameStateSchema,
   legalActions,
   ShuffleSeedSchema,
 } from "../src/index.js";
-import { applyOk, setHand } from "./helpers.js";
+import { applyOk, setHand, testSeed } from "./helpers.js";
 
 describe("setup · rulebook §4", () => {
   it("builds deterministic starter decks, opening hands, scores, song, and markets", () => {
-    const left = createGame({ seed: 123, content });
-    const right = createGame({ seed: 123, content });
+    const left = createGame({ seed: testSeed(123), content });
+    const right = createGame({ seed: testSeed(123), content });
     expect(left).toEqual(right);
     expect(left.activeRole).toBe("lead");
     expect(left.players.lead.hand).toHaveLength(content.rules.handSize);
@@ -64,17 +65,14 @@ describe("setup · rulebook §4", () => {
     );
   });
 
-  it("keeps numeric-seed callers working through the temporary adapter", () => {
-    const state = createGame({ seed: 123, content });
-    expect(ShuffleSeedSchema.safeParse(state.seed).success).toBe(true);
-    expect(createGame({ seed: 123, content })).toEqual(state);
-    expect(createGame({ seed: state.seed, content })).toEqual(state);
-    expect(createGame({ seed: 124, content }).seed).not.toBe(state.seed);
-    expect(state.gameId).not.toContain("123");
+  it("rejects a numeric seed instead of expanding one", () => {
+    expect(() => createGame({ seed: 123 as unknown as string, content })).toThrow(/seed/);
+    expect(() => createEnvelope({ seed: 123 as unknown as string })).toThrow(/seed/);
+    expect(ShuffleSeedSchema.safeParse(123).success).toBe(false);
   });
 
   it("permits one mulligan only when no Position and Move in hand match", () => {
-    let state = createGame({ seed: 8, content });
+    let state = createGame({ seed: testSeed(8), content });
     setHand(state, "lead", ["pos_001", "mov_013", "flo_001", "rec_001"]);
     expect(legalActions(state, "lead", content).some((action) => action.type === "MULLIGAN")).toBe(
       true,
@@ -86,7 +84,7 @@ describe("setup · rulebook §4", () => {
   });
 
   it("checks opening hands privately before the Lead reveals count one", () => {
-    let state = createGame({ seed: 9, content });
+    let state = createGame({ seed: testSeed(9), content });
     state = applyOk(state, { type: "CONFIRM_HAND", role: "lead" });
     expect(state.setupRole).toBe("follow");
     state = applyOk(state, { type: "CONFIRM_HAND", role: "follow" });
@@ -101,7 +99,7 @@ describe("setup · rulebook §4", () => {
   });
 
   it("keeps a Closed opening pair for either role without requiring an Open Move", () => {
-    let state = createGame({ seed: 8, content });
+    let state = createGame({ seed: testSeed(8), content });
     for (const role of ["lead", "follow"] as const) {
       setHand(state, role, ["pos_002", "mov_013", "flo_001", "rec_001"]);
       expect(legalActions(state, role, content).some((action) => action.type === "MULLIGAN")).toBe(
@@ -116,7 +114,7 @@ describe("setup · rulebook §4", () => {
   });
 
   it("lets the Lead choose Closed first and rejects a Move without an opening Position", () => {
-    let state = createGame({ seed: 9, content });
+    let state = createGame({ seed: testSeed(9), content });
     setHand(state, "lead", ["pos_001", "pos_002", "mov_001", "mov_013"]);
     expect(legalActions(state, "lead", content).some((action) => action.type === "MULLIGAN")).toBe(
       false,

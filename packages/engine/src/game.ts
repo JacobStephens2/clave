@@ -16,6 +16,7 @@ import {
 import {
   ENGINE_VERSION,
   GameActionSchema,
+  ShuffleSeedSchema,
   type ApplyResult,
   type CallOutcome,
   type CardInstance,
@@ -32,23 +33,14 @@ import {
   type TurnDance,
   otherRole,
 } from "./schemas.js";
-import {
-  createShuffleStreamState,
-  shuffleFromStream,
-  shuffleSeedFromLegacySeed,
-} from "./shuffle-stream.js";
+import { createShuffleStreamState, shuffleFromStream } from "./shuffle-stream.js";
 
 interface CreateGameOptions {
-  /** A shuffle stream seed, or a legacy numeric seed the temporary adapter expands. */
-  seed: ShuffleSeed | number;
+  /** A shuffle stream seed (ADR 0002): lowercase hex, at least 256 bits. */
+  seed: ShuffleSeed;
   gameId?: string;
   content?: ContentSet;
   contentHash?: string;
-}
-
-/** The stored seed a game's options carry: numeric seeds expand through the temporary adapter. */
-function storedSeed(seed: ShuffleSeed | number): ShuffleSeed {
-  return typeof seed === "number" ? shuffleSeedFromLegacySeed(seed) : seed;
 }
 
 /** Shuffles under `domain`, advancing that domain's counter in `stream` (ADR 0002). */
@@ -132,7 +124,10 @@ export function createGame(options: CreateGameOptions): GameState {
   const resolvedHash =
     options.contentHash ??
     (contentSet === defaultContent ? defaultContentHash : hashCanonical(contentSet));
-  const seed = storedSeed(options.seed);
+  if (!ShuffleSeedSchema.safeParse(options.seed).success) {
+    throw new Error("Game seed must be a lowercase hex string of at least 64 digits (256 bits).");
+  }
+  const seed = options.seed;
   if (options.gameId?.toLowerCase().includes(seed))
     throw new Error("A game identifier must not carry the seed.");
   const stream = { seed, shuffleState: createShuffleStreamState() };

@@ -8,6 +8,7 @@ import {
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import storedV6Games from "../fixtures/stored-v6-envelopes.json" with { type: "json" };
+import { testSeed } from "./helpers.js";
 import {
   ENGINE_VERSION,
   ResumeEnvelopeSchema,
@@ -35,7 +36,7 @@ function stored(envelope: unknown): unknown {
 // `steps` more actions on a game: both hands kept, then basic dances and finished lessons.
 function played(
   steps: number,
-  envelope: ResumeEnvelope = createEnvelope({ seed: 11, gameId: "ROOM11" }),
+  envelope: ResumeEnvelope = createEnvelope({ seed: testSeed(11), gameId: "ROOM11" }),
 ): ResumeEnvelope {
   for (let step = 0; step < steps; step += 1) {
     const { state } = envelope;
@@ -86,7 +87,7 @@ function applied(envelope: ResumeEnvelope, ...actions: GameAction[]): ResumeEnve
 
 describe("resume envelope", () => {
   it("resumes a new envelope round-tripped through JSON unchanged", () => {
-    const envelope: ResumeEnvelope = createEnvelope({ seed: 7, gameId: "ROOM7" });
+    const envelope: ResumeEnvelope = createEnvelope({ seed: testSeed(7), gameId: "ROOM7" });
     expect(rehydrateEnvelope(stored(envelope))).toEqual({
       kind: "resumed",
       envelope,
@@ -96,7 +97,7 @@ describe("resume envelope", () => {
 
   it("plays and shows a stored game by its own content, not the bundled content", () => {
     const own = ownContent({ incomePerTurn: 5 });
-    const state = createGame({ seed: 3, content: own.set, contentHash: own.contentHash });
+    const state = createGame({ seed: testSeed(3), content: own.set, contentHash: own.contentHash });
     const resumed = rehydrateEnvelope(
       stored({
         engineVersion: ENGINE_VERSION,
@@ -363,8 +364,28 @@ describe("resume envelope", () => {
       );
     });
 
+    it("does not build a replacement game from a numeric seed", () => {
+      const unreadable = (seed: number) => {
+        const value = stored(played(0)) as {
+          seed: unknown;
+          state: { seed: unknown; phase: string };
+        };
+        value.seed = seed;
+        value.state.seed = seed;
+        value.state.phase = "freshen";
+        return value;
+      };
+      const eleven = rehydrateEnvelope(unreadable(11));
+      const twelve = rehydrateEnvelope(unreadable(12));
+      expect(eleven.kind).toBe("unresumable");
+      expect(twelve.kind).toBe("unresumable");
+      expect(eleven.envelope.seed).toBe(twelve.envelope.seed);
+      expect(eleven.envelope.state.seed).toBe(eleven.envelope.seed);
+      expect(eleven.envelope.seed).toMatch(/^(?:[0-9a-f]{2}){32,}$/);
+    });
+
     it("ends a stored game whose identifier carries its seed as unresumable instead of throwing", () => {
-      const envelope = createEnvelope({ seed: 7, gameId: "ROOM7" });
+      const envelope = createEnvelope({ seed: testSeed(7), gameId: "ROOM7" });
       const value = stored(envelope) as ResumeEnvelope;
       const seed = "aa".repeat(32);
       value.seed = seed;

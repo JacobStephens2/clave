@@ -1,7 +1,7 @@
 import { content, type BonusCondition } from "@clave/content";
 import { describe, expect, it } from "vitest";
 import { bonusConditionMet } from "../src/index.js";
-import { applyOk, readyGame } from "./helpers.js";
+import { applyOk, readyGame, testSeed } from "./helpers.js";
 
 function qualify(state: ReturnType<typeof readyGame>, condition: BonusCondition): void {
   const index = state.songIndex;
@@ -79,7 +79,7 @@ function qualify(state: ReturnType<typeof readyGame>, condition: BonusCondition)
 describe("Llorarás song bonuses · rulebook §7", () => {
   for (const [index, song] of content.song.cards.entries()) {
     it(`${song.id} · ${song.title}`, () => {
-      let state = readyGame(300 + index);
+      let state = readyGame(testSeed(300 + index));
       state.songIndex = index;
       state.currentSongId = song.id;
       state.phrase.number = index < 8 ? 1 : 2;
@@ -99,7 +99,7 @@ describe("Llorarás song bonuses · rulebook §7", () => {
   // a stumble leaves true: a stumble may only be declared before any card is played.
   for (const [index, song] of content.song.cards.entries()) {
     it(`${song.id} · ${song.title} · pays a stumble nothing`, () => {
-      let state = readyGame(400 + index);
+      let state = readyGame(testSeed(400 + index));
       state.songIndex = index;
       state.currentSongId = song.id;
       state.phrase.number = index < 8 ? 1 : 2;
@@ -114,7 +114,7 @@ describe("Llorarás song bonuses · rulebook §7", () => {
   }
 
   it("uses the Pose branch instead of also stacking the Flourish fallback on the big finish", () => {
-    let state = readyGame(999);
+    let state = readyGame(testSeed(999));
     state.songIndex = 15;
     state.currentSongId = "song_016";
     state.phrase.number = 2;

@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import {
   createShuffleStreamState,
   shuffleFromStream,
-  shuffleSeedFromLegacySeed,
   ShuffleSeedSchema,
   ShuffleStreamStateSchema,
   type ShuffleStreamState,
@@ -178,20 +177,6 @@ describe("shuffle stream · behaviour", () => {
     const result = shuffleFromStream(["only"], { seed: SEED, state, domain: "starter-lead" });
     result.state.counters["starter-lead"] = 99;
     expect(state).toEqual({ version: 1, counters: {} });
-  });
-});
-
-describe("shuffle stream · legacy numeric seed adapter", () => {
-  it("expands a numeric seed deterministically into a valid shuffle seed", () => {
-    const expanded = shuffleSeedFromLegacySeed(42);
-    expect(ShuffleSeedSchema.safeParse(expanded).success).toBe(true);
-    expect(shuffleSeedFromLegacySeed(42)).toBe(expanded);
-    expect(shuffleSeedFromLegacySeed(43)).not.toBe(expanded);
-    expect(shuffleSeedFromLegacySeed(0)).not.toBe(expanded);
-  });
-
-  it("keeps the legacy unsigned 32-bit reading of a numeric seed", () => {
-    expect(shuffleSeedFromLegacySeed(-1)).toBe(shuffleSeedFromLegacySeed(0xffff_ffff));
   });
 });
 

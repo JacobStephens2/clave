@@ -7,13 +7,20 @@ import {
   type Role,
 } from "../src/index.js";
 
+/** A fixed shuffle-stream seed for a label: the label, zero-padded to 32 bytes of hex. */
+export function testSeed(label: number): string {
+  return label.toString(16).padStart(64, "0");
+}
+
+const defaultSeed = testSeed(42);
+
 export function applyOk(state: GameState, action: GameAction): GameState {
   const result = applyAction(state, action, content);
   if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
   return result.state;
 }
 
-export function readyGame(seed = 42): GameState {
+export function readyGame(seed = defaultSeed): GameState {
   let state = createGame({ seed, content });
   state = applyOk(state, { type: "CONFIRM_HAND", role: "lead" });
   state = applyOk(state, { type: "CONFIRM_HAND", role: "follow" });
@@ -30,7 +37,7 @@ export function finishTurn(
   return applyOk(state, { type: "END_LESSON", role });
 }
 
-export function playBasicGame(seed = 42): { state: GameState; actions: GameAction[] } {
+export function playBasicGame(seed = defaultSeed): { state: GameState; actions: GameAction[] } {
   const actions: GameAction[] = [
     { type: "CONFIRM_HAND", role: "lead" },
     { type: "CONFIRM_HAND", role: "follow" },
