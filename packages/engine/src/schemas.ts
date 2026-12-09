@@ -11,6 +11,32 @@ export const ENGINE_VERSION = 6;
 export const RoleSchema = z.enum(["lead", "follow"]);
 export type Role = z.infer<typeof RoleSchema>;
 
+/** A shuffle stream seed: a JSON string of lowercase hex carrying at least 256 bits (ADR 0002). */
+export const ShuffleSeedSchema = z.string().regex(/^(?:[0-9a-f]{2}){32,}$/);
+export type ShuffleSeed = z.infer<typeof ShuffleSeedSchema>;
+
+/** A shuffle stream domain: a lowercase ASCII identifier, safe as a JSON key (ADR 0002). */
+export const ShuffleDomainSchema = z.string().regex(/^[a-z][a-z0-9_-]*$/);
+export type ShuffleDomain = z.infer<typeof ShuffleDomainSchema>;
+
+// z.record never validates a "__proto__" key (it is skipped, so a persisted counter under it
+// would be silently dropped); gate the record on every own key being a domain first.
+const ShuffleCountersSchema = z
+  .custom<Record<string, number>>(
+    (value) =>
+      typeof value === "object" &&
+      value !== null &&
+      Object.keys(value).every((key) => ShuffleDomainSchema.safeParse(key).success),
+  )
+  .pipe(z.record(ShuffleDomainSchema, z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)));
+
+/** The persisted shuffle stream state: each domain's next untouched block index (ADR 0002). */
+export const ShuffleStreamStateSchema = z.object({
+  version: z.literal(1),
+  counters: ShuffleCountersSchema,
+});
+export type ShuffleStreamState = z.infer<typeof ShuffleStreamStateSchema>;
+
 export const CardInstanceSchema = z.object({
   instanceId: z.string().min(1),
   cardId: CardIdSchema,

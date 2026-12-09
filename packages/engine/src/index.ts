@@ -16,5 +16,6 @@ export {
   standingCall,
 } from "./game.js";
 export * from "./rng.js";
+export * from "./shuffle-stream.js";
 export * from "./schemas.js";
 export * from "./snapshot.js";
