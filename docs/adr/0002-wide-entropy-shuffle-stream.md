@@ -47,9 +47,9 @@ Snapshot or a game identifier.
 
 Changing any byte-level choice above (salt, domain encoding, counter width or endianness,
 word size, rejection rule) changes every shuffle, so such a change takes a new state version
-and a new salt, not an edit in place. No game uses this stream yet; switching games and
-envelopes over, minting seeds, and retiring the legacy stream are separate tickets, so this
-record and the module land first and can be reverted alone.
+and a new salt, not an edit in place. This record and the module landed first, alone, with
+switching games and envelopes over, minting seeds, and retiring the legacy stream as separate
+tickets; the status update below supersedes that sequencing.
 
 **Status update.** Engine version 7 runs every game shuffle on this stream: the game,
 checkpoint, and Resume envelope schemas carry the hex seed and the persisted state above, and

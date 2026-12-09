@@ -161,6 +161,18 @@ describe("resume envelope", () => {
       expect(rehydrateEnvelope(stored(result.envelope)).kind).toBe("resumed");
     });
 
+    it("does not resume an origin-bearing envelope whose stored seed differs from its state seed", () => {
+      const drifted = played(6);
+      drifted.state.shared.style += 3;
+      const withOrigin = rehydrateEnvelope(stored(drifted)).envelope;
+      expect(withOrigin.origin).toBeDefined();
+      expect(withOrigin.seed).toBe(withOrigin.state.seed);
+      const result = rehydrateEnvelope(stored({ ...withOrigin, seed: "ff".repeat(32) }));
+      expect(result.kind).toBe("replay-mismatch");
+      expect(result.envelope.seed).toBe(result.envelope.state.seed);
+      expect(rehydrateEnvelope(stored(result.envelope)).kind).toBe("resumed");
+    });
+
     it("is a replay mismatch when its content cannot build the game its log replays from", () => {
       const own = ownContent({ startingPosition: "Half-Open" });
       const envelope = {

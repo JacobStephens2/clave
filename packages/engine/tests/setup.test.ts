@@ -56,6 +56,14 @@ describe("setup · rulebook §4", () => {
     expect(createGame({ seed: state.seed, content })).toEqual(state);
   });
 
+  it("refuses a game identifier that carries the seed", () => {
+    const seed = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+    expect(() => createGame({ seed, gameId: `hot-${seed}`, content })).toThrow(/seed/);
+    expect(() => createGame({ seed, gameId: `hot-${seed.toUpperCase()}`, content })).toThrow(
+      /seed/,
+    );
+  });
+
   it("keeps numeric-seed callers working through the temporary adapter", () => {
     const state = createGame({ seed: 123, content });
     expect(ShuffleSeedSchema.safeParse(state.seed).success).toBe(true);

@@ -147,6 +147,10 @@ function verifyByReplay(
   content: ContentSet,
   state: GameState,
 ): Rehydration {
+  // With an origin, replay never rebuilds from the seed, so a divergent stored seed would
+  // otherwise resume unchecked and stop reproducing the state it is stored beside.
+  if (seed !== state.seed)
+    return replayMismatch(frame, state, "The stored seed does not match the stored state.");
   const actions = GameActionSchema.array().safeParse(frame.actions);
   if (!actions.success)
     return replayMismatch(frame, state, "The stored action log cannot be read.");
