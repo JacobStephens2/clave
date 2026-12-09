@@ -363,6 +363,20 @@ describe("resume envelope", () => {
       );
     });
 
+    it("ends a stored game whose identifier carries its seed as unresumable instead of throwing", () => {
+      const envelope = createEnvelope({ seed: 7, gameId: "ROOM7" });
+      const value = stored(envelope) as ResumeEnvelope;
+      const seed = "aa".repeat(32);
+      value.seed = seed;
+      value.state.gameId = `hot-${seed}`;
+      value.contentBytes = tamperedBytes;
+      const result = rehydrateEnvelope(stored(value));
+      expect(result.kind).toBe("unresumable");
+      expect(result.detail).toBe(CONTENT_MISMATCH);
+      expect(result.envelope.state.gameId).not.toContain(seed);
+      expect(rehydrateEnvelope(stored(result.envelope)).kind).toBe("resumed");
+    });
+
     it("ends a stored state holding a card its content lacks as unresumable, and shows it", () => {
       const envelope = played(6);
       envelope.state.players.lead.hand.push({

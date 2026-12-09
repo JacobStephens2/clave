@@ -8,6 +8,7 @@ import {
 } from "@clave/content";
 import type { z } from "zod";
 import { applyAction, createGame, replayFrom } from "./game.js";
+import { shuffleSeedFromLegacySeed } from "./shuffle-stream.js";
 import { snapshotFor, type PlayerSnapshot } from "./snapshot.js";
 import {
   ENGINE_VERSION,
@@ -258,7 +259,13 @@ function newGameOptions(stored: unknown): { seed: ShuffleSeed | number; gameId?:
         ? rawSeed
         : 0;
   const gameId = GameStateSchema.shape.gameId.safeParse(field(field(stored, "state"), "gameId"));
-  return { seed, ...(gameId.success ? { gameId: gameId.data } : {}) };
+  // The replacement game is built from these options, and building one refuses an identifier
+  // carrying the seed. Drop such an identifier here, or ending this stored game as
+  // Unresumable would throw instead.
+  const expanded = typeof seed === "number" ? shuffleSeedFromLegacySeed(seed) : seed;
+  const usable =
+    gameId.success && !gameId.data.toLowerCase().includes(expanded) ? gameId.data : undefined;
+  return { seed, ...(usable !== undefined ? { gameId: usable } : {}) };
 }
 
 /**
