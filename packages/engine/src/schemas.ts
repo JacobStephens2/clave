@@ -11,6 +11,20 @@ export const ENGINE_VERSION = 6;
 export const RoleSchema = z.enum(["lead", "follow"]);
 export type Role = z.infer<typeof RoleSchema>;
 
+/** A shuffle stream seed: a JSON string of lowercase hex carrying at least 256 bits (ADR 0002). */
+export const ShuffleSeedSchema = z.string().regex(/^(?:[0-9a-f]{2}){32,}$/);
+export type ShuffleSeed = z.infer<typeof ShuffleSeedSchema>;
+
+/** The persisted shuffle stream state: each domain's next untouched block index (ADR 0002). */
+export const ShuffleStreamStateSchema = z.object({
+  version: z.literal(1),
+  counters: z.record(
+    z.string().min(1),
+    z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  ),
+});
+export type ShuffleStreamState = z.infer<typeof ShuffleStreamStateSchema>;
+
 export const CardInstanceSchema = z.object({
   instanceId: z.string().min(1),
   cardId: CardIdSchema,
