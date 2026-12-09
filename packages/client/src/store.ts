@@ -58,6 +58,12 @@ function randomSeed(): number {
   return crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
 }
 
+/** An opaque hot-seat identifier, drawn independently so it never carries the game's seed. */
+function randomGameId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return `hot-${[...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
+
 function desiredRole(envelope: ResumeEnvelope): Role {
   return envelope.state.status === "setup" ? envelope.state.setupRole : envelope.state.activeRole;
 }
@@ -210,7 +216,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     newHotseat: () => {
       closeSocket();
       const seed = randomSeed();
-      const envelope = createEnvelope({ seed, gameId: `hot-${seed}` });
+      const envelope = createEnvelope({ seed, gameId: randomGameId() });
       localStorage.setItem(HOTSEAT_KEY, JSON.stringify(envelope));
       set({
         screen: "game",

@@ -1,9 +1,16 @@
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
-import { applyEnvelopeAction, createEnvelope, envelopeSnapshot, type GameAction } from "./index.js";
+import {
+  applyEnvelopeAction,
+  createEnvelope,
+  envelopeSnapshot,
+  shuffleSeedFromLegacySeed,
+  type GameAction,
+} from "./index.js";
 
 const terminal = createInterface({ input: stdin, output: stdout });
-let envelope = createEnvelope({ seed: 20260718 });
+// A fixed, deliberately low-entropy seed: the terminal table deals the same game every run.
+let envelope = createEnvelope({ seed: shuffleSeedFromLegacySeed(20260718) });
 
 console.log(
   "\nCLAVE · terminal table\nChoose a legal action by number. Ctrl-C leaves the dance.\n",

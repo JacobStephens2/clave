@@ -69,7 +69,7 @@ export function answeringPlay(envelope: ResumeEnvelope): GameAction | undefined 
 }
 
 function play(seed: number, moment: Moment, manner: Manner): ResumeEnvelope | null {
-  let envelope = createEnvelope({ seed, gameId: `hot-${seed}` });
+  let envelope = createEnvelope({ seed, gameId: "hot-test" });
   let found: ResumeEnvelope | null = null;
 
   const view = () => snapshotFor(envelope.state, envelope.state.activeRole, content);

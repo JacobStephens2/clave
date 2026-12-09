@@ -7,8 +7,10 @@ import {
 } from "@clave/content";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import storedV6Games from "../fixtures/stored-v6-envelopes.json" with { type: "json" };
 import {
   ENGINE_VERSION,
+  ResumeEnvelopeSchema,
   applyEnvelopeAction,
   createEnvelope,
   createGame,
@@ -159,6 +161,18 @@ describe("resume envelope", () => {
       expect(rehydrateEnvelope(stored(result.envelope)).kind).toBe("resumed");
     });
 
+    it("does not resume an origin-bearing envelope whose stored seed differs from its state seed", () => {
+      const drifted = played(6);
+      drifted.state.shared.style += 3;
+      const withOrigin = rehydrateEnvelope(stored(drifted)).envelope;
+      expect(withOrigin.origin).toBeDefined();
+      expect(withOrigin.seed).toBe(withOrigin.state.seed);
+      const result = rehydrateEnvelope(stored({ ...withOrigin, seed: "ff".repeat(32) }));
+      expect(result.kind).toBe("replay-mismatch");
+      expect(result.envelope.seed).toBe(result.envelope.state.seed);
+      expect(rehydrateEnvelope(stored(result.envelope)).kind).toBe("resumed");
+    });
+
     it("is a replay mismatch when its content cannot build the game its log replays from", () => {
       const own = ownContent({ startingPosition: "Half-Open" });
       const envelope = {
@@ -268,6 +282,25 @@ describe("resume envelope", () => {
     expect(rehydrateEnvelope(stored(continued)).kind).toBe("resumed");
   });
 
+  describe("an envelope stored by the previous engine version", () => {
+    // Genuine engine 6 envelopes: numeric seed, numeric shuffle state, engineVersion 6.
+    it.each(storedV6Games.map((game): [string, unknown] => [game.id, game.envelope]))(
+      "%s ends as Unresumable and rehydrates cleanly thereafter",
+      (_id, envelope) => {
+        const result = rehydrateEnvelope(stored(envelope));
+        expect(result.kind).toBe("unresumable");
+        expect(result.detail).toBe(UNREADABLE);
+        expect(ResumeEnvelopeSchema.safeParse(result.envelope).success).toBe(true);
+        for (const role of roles)
+          expect(envelopeSnapshot(result.envelope, role)).toMatchObject({
+            status: "unresumable",
+            terminalReason: UNREADABLE,
+          });
+        expect(rehydrateEnvelope(stored(result.envelope)).kind).toBe("resumed");
+      },
+    );
+  });
+
   describe("an envelope this release cannot safely resume", () => {
     const tamperedBytes = contentBytes.replace('"initialConnection":4', '"initialConnection":9');
     const cases: [string, () => unknown, string][] = [
@@ -328,6 +361,20 @@ describe("resume envelope", () => {
           actions: envelope.actions,
         }),
       );
+    });
+
+    it("ends a stored game whose identifier carries its seed as unresumable instead of throwing", () => {
+      const envelope = createEnvelope({ seed: 7, gameId: "ROOM7" });
+      const value = stored(envelope) as ResumeEnvelope;
+      const seed = "aa".repeat(32);
+      value.seed = seed;
+      value.state.gameId = `hot-${seed}`;
+      value.contentBytes = tamperedBytes;
+      const result = rehydrateEnvelope(stored(value));
+      expect(result.kind).toBe("unresumable");
+      expect(result.detail).toBe(CONTENT_MISMATCH);
+      expect(result.envelope.state.gameId).not.toContain(seed);
+      expect(rehydrateEnvelope(stored(result.envelope)).kind).toBe("resumed");
     });
 
     it("ends a stored state holding a card its content lacks as unresumable, and shows it", () => {
