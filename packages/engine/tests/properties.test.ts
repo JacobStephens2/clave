@@ -7,12 +7,12 @@ import {
   applyAction,
   createGame,
   legalActions,
-  nextRandom,
   type CardInstance,
   type GameAction,
   type GameState,
   type Role,
 } from "../src/index.js";
+import { testSeed } from "./helpers.js";
 
 function progress(actions: GameAction[]): GameAction {
   return (
@@ -108,13 +108,12 @@ function withoutBookkeeping(state: GameState): GameState {
 
 // Seeded random walk that mostly advances the turn, so the reverse property sees
 // dance, flourish, transition, stumble and lesson states rather than only basics.
-function walk(seed: number, visit: (state: GameState) => void): void {
-  let state = createGame({ seed, content });
-  let rng = seed;
+function walk(label: number, visit: (state: GameState) => void): void {
+  let state = createGame({ seed: testSeed(label), content });
+  let cursor = label >>> 0;
   const next = (bound: number): number => {
-    const random = nextRandom(rng);
-    rng = random.state;
-    return Math.floor(random.value * bound);
+    cursor = (Math.imul(cursor, 0x6c078965) + 1) >>> 0;
+    return cursor % bound;
   };
   for (
     let steps = 0;
@@ -138,8 +137,8 @@ describe("engine properties", () => {
   // Opening Position and Move pairs push this past vitest's 5s default.
   it("every reported legal action applies and no invariant is breached", () => {
     fc.assert(
-      fc.property(fc.integer({ min: 0, max: 0xffff_ffff }), (seed) => {
-        let state = createGame({ seed, content });
+      fc.property(fc.integer({ min: 0, max: 0xffff_ffff }), (label) => {
+        let state = createGame({ seed: testSeed(label), content });
         let steps = 0;
         while ((state.status === "setup" || state.status === "playing") && steps < 100) {
           const role = state.status === "setup" ? state.setupRole : state.activeRole;
@@ -164,8 +163,8 @@ describe("engine properties", () => {
 
   it("every action the reducer accepts is a listed legal action, except a no-op undo", () => {
     fc.assert(
-      fc.property(fc.integer({ min: 0, max: 0xffff_ffff }), (seed) => {
-        walk(seed, (state) => {
+      fc.property(fc.integer({ min: 0, max: 0xffff_ffff }), (label) => {
+        walk(label, (state) => {
           invariants(state);
           const listed = roles.flatMap((role) => legalActions(state, role, content));
           for (const action of broadCandidates(state)) {
@@ -182,9 +181,9 @@ describe("engine properties", () => {
 
   it("never loses or duplicates a card instance along a walk", () => {
     fc.assert(
-      fc.property(fc.integer({ min: 0, max: 0xffff_ffff }), (seed) => {
+      fc.property(fc.integer({ min: 0, max: 0xffff_ffff }), (label) => {
         let previous: GameState | null = null;
-        walk(seed, (state) => {
+        walk(label, (state) => {
           for (const role of roles) {
             const ids = owned(state, role);
             expect(new Set(ids).size).toBe(ids.length);

@@ -8,7 +8,6 @@ import {
 } from "@clave/content";
 import type { z } from "zod";
 import { applyAction, createGame, replayFrom } from "./game.js";
-import { shuffleSeedFromLegacySeed } from "./shuffle-stream.js";
 import { snapshotFor, type PlayerSnapshot } from "./snapshot.js";
 import {
   ENGINE_VERSION,
@@ -40,7 +39,8 @@ const UNREADABLE = "Stored state cannot be read by this release.";
 
 // Read first. The rest of a stored envelope stays unknown until its turn to be read. The seed
 // is read in its own turn: a previous engine version's numeric seed must not fail this frame,
-// or that game could not be told apart from a value that was never an envelope.
+// or that game could not be told apart from a value that was never an envelope. It is not
+// accepted as a seed.
 const StoredFrameSchema = ResumeEnvelopeSchema.pick({
   engineVersion: true,
   contentHash: true,
@@ -73,10 +73,7 @@ function contentOf(envelope: ResumeEnvelope): ContentSet {
 }
 
 /** A new game's envelope on the bundled content. */
-export function createEnvelope(options: {
-  seed: ShuffleSeed | number;
-  gameId?: string;
-}): ResumeEnvelope {
+export function createEnvelope(options: { seed: ShuffleSeed; gameId?: string }): ResumeEnvelope {
   const state = createGame(options);
   return {
     engineVersion: ENGINE_VERSION,
@@ -249,22 +246,21 @@ function readableStoredGame(
   return state ? { contentHash, contentBytes, state } : null;
 }
 
-function newGameOptions(stored: unknown): { seed: ShuffleSeed | number; gameId?: string } {
-  // A new-format seed as stored, or a previous version's numeric seed for the adapter to expand.
+/** Used when a stored envelope has no shuffle-stream seed. Not an expansion of a number. */
+const REPLACEMENT_SEED: ShuffleSeed = "0".repeat(64);
+
+function newGameOptions(stored: unknown): { seed: ShuffleSeed; gameId?: string } {
   const rawSeed = field(stored, "seed");
-  const seed: ShuffleSeed | number =
+  const seed: ShuffleSeed =
     typeof rawSeed === "string" && ShuffleSeedSchema.safeParse(rawSeed).success
       ? rawSeed
-      : typeof rawSeed === "number" && Number.isInteger(rawSeed) && rawSeed >= 0
-        ? rawSeed
-        : 0;
+      : REPLACEMENT_SEED;
   const gameId = GameStateSchema.shape.gameId.safeParse(field(field(stored, "state"), "gameId"));
   // The replacement game is built from these options, and building one refuses an identifier
   // carrying the seed. Drop such an identifier here, or ending this stored game as
   // Unresumable would throw instead.
-  const expanded = typeof seed === "number" ? shuffleSeedFromLegacySeed(seed) : seed;
   const usable =
-    gameId.success && !gameId.data.toLowerCase().includes(expanded) ? gameId.data : undefined;
+    gameId.success && !gameId.data.toLowerCase().includes(seed) ? gameId.data : undefined;
   return { seed, ...(usable !== undefined ? { gameId: usable } : {}) };
 }
 

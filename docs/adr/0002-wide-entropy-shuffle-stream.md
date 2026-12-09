@@ -1,8 +1,8 @@
 # Wide-entropy shuffle stream
 
-The legacy shuffle in `packages/engine/src/rng.ts` carries a 32-bit seed and a 32-bit state.
-That space is small enough to enumerate against observed shuffles, so deck order is
-predictable. Its replacement, added beside it in `packages/engine/src/shuffle-stream.ts`, is a
+The legacy shuffle, formerly `packages/engine/src/rng.ts`, carried a 32-bit seed and a 32-bit
+state. That space is small enough to enumerate against observed shuffles, so deck order is
+predictable. Its replacement, in `packages/engine/src/shuffle-stream.ts`, is a
 keyed stream built from the SHA-256 family already in the tree: `@noble/hashes` 2.2.0, the
 same package version `@clave/content` pins for `sha256Hex`. The implementation is synchronous
 pure JavaScript with no platform API beyond `TextEncoder`, so Node and browsers produce
@@ -56,7 +56,14 @@ checkpoint, and Resume envelope schemas carry the hex seed and the persisted sta
 the shuffles name the domains `starter-lead`, `starter-follow`, `market-intermediate`,
 `market-advanced`, `mulligan-<role>`, and `discard-<role>`. An envelope stored by engine 6
 carries its numeric seed and shuffle state, which this release cannot read, so that game ends
-as **Unresumable** instead of continuing on a stream its decks were not shuffled by. Callers
-that still mint numeric seeds pass through a temporary deterministic adapter
-(`shuffleSeedFromLegacySeed`) until they mint full-width seeds, when the adapter and the
-legacy stream retire together.
+as **Unresumable** instead of continuing on a stream its decks were not shuffled by.
+
+**Status update (retirement).** Rooms mint seeds with `randomBytes(32)` and hot-seat games
+mint them with Web Crypto, both as lowercase hex. The legacy stream and the numeric adapter
+(`shuffleSeedFromLegacySeed`) are deleted. `createGame` and `createEnvelope` accept only a
+shuffle-stream seed and reject a number. A stored seed is reused for a replacement game only
+when it is already a shuffle-stream seed; otherwise the replacement uses one fixed seed, not
+an expansion of the old number. The engine 6 envelopes in
+`packages/engine/fixtures/stored-v6-envelopes.json` still carry the numeric seed and `rngState`
+they were stored with. This release does not read them as a seed. Those games end as
+**Unresumable**.

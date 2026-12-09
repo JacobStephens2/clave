@@ -1,7 +1,7 @@
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import { hexToBytes } from "@noble/hashes/utils.js";
 import {
   ShuffleDomainSchema,
   ShuffleSeedSchema,
@@ -10,7 +10,7 @@ import {
   type ShuffleStreamState,
 } from "./schemas.js";
 
-// The wide-entropy shuffle stream of ADR 0002, beside the legacy stream in rng.ts.
+// The wide-entropy shuffle stream of ADR 0002.
 // Synchronous pure JavaScript, so Node and browsers produce identical bytes.
 
 const SALT = new TextEncoder().encode("clave-shuffle-stream-v1");
@@ -18,21 +18,6 @@ const WORD_RANGE = 4_294_967_296; // 2^32
 
 export function createShuffleStreamState(): ShuffleStreamState {
   return { version: 1, counters: {} };
-}
-
-/**
- * Temporary adapter for callers that still mint numeric seeds: expands one deterministically
- * into the new seed encoding, keeping the legacy unsigned 32-bit reading. The expansion adds
- * no entropy; it goes away once every caller mints a full-width seed.
- */
-export function shuffleSeedFromLegacySeed(seed: number): ShuffleSeed {
-  const numeric = new Uint8Array(4);
-  new DataView(numeric.buffer).setUint32(0, seed >>> 0, false);
-  const label = new TextEncoder().encode("clave-legacy-numeric-seed-v1");
-  const input = new Uint8Array(label.length + numeric.length);
-  input.set(label);
-  input.set(numeric, label.length);
-  return bytesToHex(sha256(input));
 }
 
 function parseSeed(seed: ShuffleSeed): Uint8Array {
