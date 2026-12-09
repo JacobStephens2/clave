@@ -241,4 +241,14 @@ describe("shuffle stream · rejection", () => {
       }),
     ).toThrow(/state|counter/);
   });
+
+  it("rejects persisted state with a prototype-named counter domain", () => {
+    // From JSON.parse, since an object literal creates no own "__proto__" key.
+    const state = JSON.parse('{"version":1,"counters":{"__proto__":3}}') as ShuffleStreamState;
+    expect(Object.hasOwn(state.counters, "__proto__")).toBe(true);
+    expect(ShuffleStreamStateSchema.safeParse(state).success).toBe(false);
+    expect(() => shuffleFromStream(TEN, { seed: SEED, state, domain: "starter-lead" })).toThrow(
+      /state|counter/,
+    );
+  });
 });

@@ -19,13 +19,21 @@ export type ShuffleSeed = z.infer<typeof ShuffleSeedSchema>;
 export const ShuffleDomainSchema = z.string().regex(/^[a-z][a-z0-9_-]*$/);
 export type ShuffleDomain = z.infer<typeof ShuffleDomainSchema>;
 
+// z.record never validates a "__proto__" key (it is skipped, so a persisted counter under it
+// would be silently dropped); gate the record on every own key being a domain first.
+const ShuffleCountersSchema = z
+  .custom<Record<string, number>>(
+    (value) =>
+      typeof value === "object" &&
+      value !== null &&
+      Object.keys(value).every((key) => ShuffleDomainSchema.safeParse(key).success),
+  )
+  .pipe(z.record(ShuffleDomainSchema, z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)));
+
 /** The persisted shuffle stream state: each domain's next untouched block index (ADR 0002). */
 export const ShuffleStreamStateSchema = z.object({
   version: z.literal(1),
-  counters: z.record(
-    ShuffleDomainSchema,
-    z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-  ),
+  counters: ShuffleCountersSchema,
 });
 export type ShuffleStreamState = z.infer<typeof ShuffleStreamStateSchema>;
 
