@@ -8,6 +8,7 @@ import {
   type PlayerSnapshot,
 } from "@clave/engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testSeed } from "./test-seed.js";
 import {
   BAND_GAIN,
   FADE_SECONDS,
@@ -35,7 +36,7 @@ function applyOk(state: GameState, role: "lead" | "follow"): GameState {
 
 /** A real game, dealt and confirmed, at the top of the cuerpo. */
 function playingView(): PlayerSnapshot {
-  const state = applyOk(applyOk(createGame({ seed: 42, content }), "lead"), "follow");
+  const state = applyOk(applyOk(createGame({ seed: testSeed(42), content }), "lead"), "follow");
   return snapshotFor(state, "lead", content);
 }
 
@@ -51,7 +52,7 @@ describe("the cue a snapshot asks for", () => {
   });
 
   it("opens with the cuerpo through setup and the first phrase", () => {
-    const setup = snapshotFor(createGame({ seed: 42, content }), "lead", content);
+    const setup = snapshotFor(createGame({ seed: testSeed(42), content }), "lead", content);
     expect(setup.status).toBe("setup");
     expect(cueFor(setup)).toBe("cuerpo");
     expect(cueFor(playingView())).toBe("cuerpo");

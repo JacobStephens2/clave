@@ -1,6 +1,7 @@
 import { content } from "@clave/content";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
+  OPENING_DEAL_SEED,
   answeringPlay,
   completedGame,
   gameAt,
@@ -8,6 +9,7 @@ import {
   lostGame,
   nextOf,
   resumeSeeded,
+  seedDeal,
   viewOf,
 } from "./game-states.js";
 
@@ -20,19 +22,6 @@ import {
 
 async function acceptPass(page: Page, role: "Lead" | "Follow") {
   await page.getByRole("button", { name: `I’m the ${role}` }).click();
-}
-
-/** Deals the same cards every game: the store seeds itself from `crypto.getRandomValues`. */
-async function seedDeal(page: Page) {
-  await page.addInitScript(() => {
-    Object.defineProperty(globalThis.crypto, "getRandomValues", {
-      configurable: true,
-      value: (values: Uint32Array) => {
-        values.fill(1);
-        return values;
-      },
-    });
-  });
 }
 
 /** Opens a card's enlarged view by clicking its always-visible top edge, as a person would. */
@@ -74,7 +63,7 @@ test("calls, hands over, answers, and pays the call out", async ({ page }, testI
   // the table is over-subscribed and the rail falls below the fold. Phones scroll to it.
   if (testInfo.project.name === "desktop-chrome")
     await page.setViewportSize({ width: 1280, height: 900 });
-  await seedDeal(page);
+  await seedDeal(page, OPENING_DEAL_SEED);
   await page.goto("/");
   await page.getByRole("button", { name: /Pass & play/ }).click();
   await acceptPass(page, "Lead");
@@ -208,9 +197,15 @@ test("drops a call nobody answered, and prices the drop before the click", async
       view.call !== null &&
       !view.call.met &&
       !view.phrase.stumbled &&
+      !view.phrase.droppedCall &&
+      view.phrase.number === 1 &&
       view.phrase.count === view.rules.phraseLength &&
       view.turn.ifEndedNow !== null &&
-      !view.turn.ifEndedNow.lost,
+      !view.turn.ifEndedNow.lost &&
+      // The price on the button is the net: the drop's cost alone, with no song bonus
+      // paying it back in the same 8-count.
+      view.turn.ifEndedNow.style === 0 &&
+      view.turn.ifEndedNow.connection === -calls.missConnectionCost,
   );
   const view = await resumeSeeded(page, dropping);
   const links = view.afinque.links;

@@ -12,6 +12,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { readSongRecap, type SongRecap } from "../src/recap.js";
 import { LADDER_RUNGS } from "../src/rungs.js";
+import { testSeed } from "./test-seed.js";
 
 /** The engine's own replays of whole games: the cheapest way to a real terminal snapshot. */
 interface GoldenReplay {
@@ -217,7 +218,7 @@ describe("a dance that lost the connection", () => {
 
 describe("snapshots with nothing to recap", () => {
   it("has no recap while the dance is still going", () => {
-    let state = createGame({ seed: 7, content });
+    let state = createGame({ seed: testSeed(7), content });
     expect(readSongRecap(viewOf(state))).toBeNull();
     state = applyOk(state, { type: "CONFIRM_HAND", role: "lead" });
     state = applyOk(state, { type: "CONFIRM_HAND", role: "follow" });
@@ -264,7 +265,7 @@ describe("a published log the call tally no longer reads", () => {
 
 describe("a call a stumble dropped", () => {
   it("counts the call and the drop the log never names", () => {
-    let state = createGame({ seed: 606, content });
+    let state = createGame({ seed: testSeed(606), content });
     state = applyOk(state, { type: "CONFIRM_HAND", role: "lead" });
     state = applyOk(state, { type: "CONFIRM_HAND", role: "follow" });
     const opening = legalActions(state, "lead", content).find(
@@ -296,7 +297,7 @@ describe("a call a stumble dropped", () => {
 
 describe("a turn the couple reset", () => {
   it("counts the dropped call once, not once per attempt", () => {
-    let state = createGame({ seed: 606, content });
+    let state = createGame({ seed: testSeed(606), content });
     state = applyOk(state, { type: "CONFIRM_HAND", role: "lead" });
     state = applyOk(state, { type: "CONFIRM_HAND", role: "follow" });
     const opening = legalActions(state, "lead", content).find(

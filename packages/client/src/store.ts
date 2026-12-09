@@ -54,8 +54,10 @@ let socket: WebSocket | null = null;
 let reconnectTimer: number | null = null;
 let reconnectAttempt = 0;
 
-function randomSeed(): number {
-  return crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
+/** A full-width shuffle seed: 256 bits from Web Crypto, hex-encoded (ADR 0002). */
+function randomSeed(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 /** An opaque hot-seat identifier, drawn independently so it never carries the game's seed. */

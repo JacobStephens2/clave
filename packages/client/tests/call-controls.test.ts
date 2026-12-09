@@ -17,6 +17,7 @@ import { CallPickerTrigger, CallSheet } from "../src/components/CallPicker.js";
 import { PhraseHistory, comboSummary } from "../src/components/PhraseHistory.js";
 import { rungLabel } from "../src/rungs.js";
 import { NO_INTENT, readDanceStep } from "../src/turn-intent.js";
+import { testSeed } from "./test-seed.js";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -28,7 +29,7 @@ function applyOk(state: GameState, action: GameAction): GameState {
 
 /** The Lead's dance step on an established floor, optionally with a call standing over it. */
 function danceState(callId?: string): GameState {
-  let state = createGame({ seed: 42, content });
+  let state = createGame({ seed: testSeed(42), content });
   state = applyOk(state, { type: "CONFIRM_HAND", role: "lead" });
   state = applyOk(state, { type: "CONFIRM_HAND", role: "follow" });
   state.players.lead.hand = ["pos_002", "mov_002", "rec_001"].map((cardId) => ({
@@ -280,7 +281,7 @@ describe("the call picker trigger", () => {
   });
 
   it("is disabled and described by the reason when no call can be made", async () => {
-    let state = createGame({ seed: 42, content });
+    let state = createGame({ seed: testSeed(42), content });
     state = applyOk(state, { type: "CONFIRM_HAND", role: "lead" });
     state = applyOk(state, { type: "CONFIRM_HAND", role: "follow" });
     const view = snapshotFor(state, "lead", content);
@@ -314,7 +315,7 @@ describe("the standing-call banner", () => {
   });
 
   it("drops the price once the call is answered", async () => {
-    let state = createGame({ seed: 42, content });
+    let state = createGame({ seed: testSeed(42), content });
     state = applyOk(state, { type: "CONFIRM_HAND", role: "lead" });
     state = applyOk(state, { type: "CONFIRM_HAND", role: "follow" });
     state.players.lead.hand = [
@@ -338,7 +339,7 @@ describe("the standing-call banner", () => {
   });
 
   it("says the call is answered once the dance meets it, in a live region", async () => {
-    let state = createGame({ seed: 42, content });
+    let state = createGame({ seed: testSeed(42), content });
     state = applyOk(state, { type: "CONFIRM_HAND", role: "lead" });
     state = applyOk(state, { type: "CONFIRM_HAND", role: "follow" });
     state.players.lead.hand = [
