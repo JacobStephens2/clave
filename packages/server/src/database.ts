@@ -207,27 +207,36 @@ export class RoomDatabase {
     })();
   }
 
-  markAbandoned(before: string, now: string): number {
-    const rooms = this.db
-      .prepare("SELECT code, test FROM rooms WHERE terminal_event IS NULL AND last_active_at < ?")
-      .all(before) as { code: string; test: number }[];
-    this.db.transaction(() => {
-      for (const room of rooms) {
-        this.db
-          .prepare("UPDATE rooms SET terminal_event = 'abandoned' WHERE code = ?")
-          .run(room.code);
-        this.db
-          .prepare(
-            "INSERT OR IGNORE INTO game_events (room_code, type, mode, occurred_at, test) VALUES (?, 'abandoned', 'online', ?, ?)",
-          )
-          .run(room.code, now, room.test);
-      }
-    })();
-    return rooms.length;
-  }
+  sweepRooms({
+    abandonBefore,
+    expireBefore,
+    now,
+  }: {
+    abandonBefore: string;
+    expireBefore: string;
+    now: string;
+  }): { abandonedCodes: string[]; expiredCodes: string[] } {
+    return this.db.transaction(() => {
+      const abandoned = this.db
+        .prepare(
+          `UPDATE rooms SET terminal_event = 'abandoned'
+           WHERE terminal_event IS NULL AND last_active_at < ?
+           RETURNING code, test`,
+        )
+        .all(abandonBefore) as { code: string; test: number }[];
+      const recordAbandonment = this.db.prepare(
+        "INSERT OR IGNORE INTO game_events (room_code, type, mode, occurred_at, test) VALUES (?, 'abandoned', 'online', ?, ?)",
+      );
+      for (const room of abandoned) recordAbandonment.run(room.code, now, room.test);
 
-  deleteExpired(before: string): number {
-    return this.db.prepare("DELETE FROM rooms WHERE last_active_at < ?").run(before).changes;
+      const expired = this.db
+        .prepare("DELETE FROM rooms WHERE last_active_at < ? RETURNING code")
+        .all(expireBefore) as { code: string }[];
+      return {
+        abandonedCodes: abandoned.map(({ code }) => code),
+        expiredCodes: expired.map(({ code }) => code),
+      };
+    })();
   }
 
   close(): void {

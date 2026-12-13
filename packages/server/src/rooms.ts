@@ -11,6 +11,9 @@ import {
 } from "@clave/engine";
 import type { GameEventType, RoomDatabase, RoomRecord, StoredRoom } from "./database.js";
 
+const ABANDON_AFTER_MS = 72 * 60 * 60 * 1000;
+const EXPIRE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
+
 const now = (): string => new Date().toISOString();
 const token = (): string => randomBytes(16).toString("base64url");
 // 32 bytes as lowercase hex: a full-width shuffle stream seed (ADR 0002).
@@ -29,6 +32,19 @@ export class RoomManager {
   constructor(readonly database: RoomDatabase) {
     for (const stored of database.listActiveRooms())
       this.rooms.set(stored.code, this.rehydrate(stored));
+  }
+
+  sweep(nowMs: number): void {
+    const { abandonedCodes, expiredCodes } = this.database.sweepRooms({
+      abandonBefore: new Date(nowMs - ABANDON_AFTER_MS).toISOString(),
+      expireBefore: new Date(nowMs - EXPIRE_AFTER_MS).toISOString(),
+      now: new Date(nowMs).toISOString(),
+    });
+    for (const code of expiredCodes) this.rooms.delete(code);
+    for (const code of abandonedCodes) {
+      const room = this.rooms.get(code);
+      if (room) room.terminalEvent = "abandoned";
+    }
   }
 
   create(role: Role, test = false): SeatCredentials {
@@ -58,7 +74,6 @@ export class RoomManager {
   join(codeInput: string, role: Role): SeatCredentials {
     const code = codeInput.trim().toUpperCase();
     const record = this.get(code);
-    this.refreshTerminal(record);
     if (record.terminalEvent) throw new Error("That dance has already ended.");
     const occupied = role === "lead" ? record.leadToken : record.followToken;
     if (occupied)
@@ -99,9 +114,7 @@ export class RoomManager {
     action: GameAction,
   ): { snapshot: PlayerSnapshot; duplicate: boolean } {
     const room = this.authenticate(code, role, seatToken);
-    this.refreshTerminal(room);
-    const abandoned = room.terminalEvent === "abandoned";
-    if (abandoned) throw new Error("That dance has already ended.");
+    if (room.terminalEvent === "abandoned") throw new Error("That dance has already ended.");
     if (expectedSequence < room.envelope.state.sequence) {
       return { snapshot: this.snapshot(code, role, seatToken), duplicate: true };
     }
@@ -114,16 +127,15 @@ export class RoomManager {
 
     const events: GameEventType[] = [];
     const bothClaimed = Boolean(room.leadToken && room.followToken);
-    if (!room.started && bothClaimed) {
-      room.started = true;
-      events.push("game_started");
-    }
+    const started = room.started || bothClaimed;
+    if (!room.started && started) events.push("game_started");
     let terminalEvent = room.terminalEvent;
+    const { status } = result.envelope.state;
     if (
       !terminalEvent &&
-      ["completed", "lost", "unresumable"].includes(result.envelope.state.status)
+      (status === "completed" || status === "lost" || status === "unresumable")
     ) {
-      terminalEvent = result.envelope.state.status as GameEventType;
+      terminalEvent = status;
       events.push(terminalEvent);
     }
 
@@ -133,12 +145,13 @@ export class RoomManager {
       result.envelope,
       timestamp,
       events,
-      room.started,
+      started,
       terminalEvent,
       room.test,
     );
     room.envelope = result.envelope;
     room.lastActiveAt = timestamp;
+    room.started = started;
     room.terminalEvent = terminalEvent;
     return { snapshot: envelopeSnapshot(room.envelope, role), duplicate: false };
   }
@@ -149,12 +162,6 @@ export class RoomManager {
       ...(room.leadToken ? { lead: envelopeSnapshot(room.envelope, "lead") } : {}),
       ...(room.followToken ? { follow: envelopeSnapshot(room.envelope, "follow") } : {}),
     };
-  }
-
-  /** Copy a terminal event from the row onto the cached room, if the sweep wrote one. */
-  private refreshTerminal(room: RoomRecord): void {
-    const stored = this.database.getRoom(room.code);
-    if (stored?.terminalEvent) room.terminalEvent = stored.terminalEvent;
   }
 
   private get(code: string): RoomRecord {

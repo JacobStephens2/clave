@@ -12,6 +12,14 @@ import { RoomManager, type SeatCredentials } from "../src/rooms.js";
 
 const LONG_AGO = "2026-10-01T12:00:00.000Z";
 
+function gameEvents(database: RoomDatabase, code: string) {
+  return database.db
+    .prepare(
+      "SELECT type, mode, occurred_at, test FROM game_events WHERE room_code = ? ORDER BY id",
+    )
+    .all(code);
+}
+
 // A room whose two seats played basic turns until the song ended.
 function finishedRoom(rooms: RoomManager): Record<"lead" | "follow", SeatCredentials> {
   const lead = rooms.create("lead", true);
@@ -188,6 +196,44 @@ describe("authoritative room persistence", () => {
     database.close();
   });
 
+  it("records the start once when the first action is retried after a failed write", () => {
+    const database = new RoomDatabase(":memory:");
+    const rooms = new RoomManager(database);
+    const lead = rooms.create("lead", true);
+    rooms.join(lead.code, "follow");
+    const before = database.getRoom(lead.code);
+    const snapshot = rooms.snapshot(lead.code, "lead", lead.seatToken);
+    const confirm = () =>
+      rooms.action(lead.code, "lead", lead.seatToken, snapshot.sequence, {
+        type: "CONFIRM_HAND",
+        role: "lead",
+      });
+    database.db.exec(`
+      CREATE TRIGGER fail_start BEFORE INSERT ON game_events
+      WHEN NEW.type = 'game_started'
+      BEGIN
+        SELECT RAISE(ABORT, 'start write failed');
+      END;
+    `);
+
+    try {
+      expect(confirm).toThrow("start write failed");
+      expect(rooms.snapshot(lead.code, "lead", lead.seatToken)).toEqual(snapshot);
+      expect(database.getRoom(lead.code)).toEqual(before);
+      expect(gameEvents(database, lead.code)).toEqual([]);
+
+      database.db.exec("DROP TRIGGER fail_start");
+      expect(confirm()).toMatchObject({ duplicate: false, snapshot: { sequence: 1 } });
+      expect(confirm().duplicate).toBe(true);
+      expect(database.getRoom(lead.code)?.started).toBe(true);
+      expect(gameEvents(database, lead.code)).toEqual([
+        expect.objectContaining({ type: "game_started", mode: "online", test: 1 }),
+      ]);
+    } finally {
+      database.close();
+    }
+  });
+
   it("frees a finished room's place on the floor", () => {
     const database = new RoomDatabase(":memory:");
     const rooms = new RoomManager(database);
@@ -209,116 +255,157 @@ describe("authoritative room persistence", () => {
     database.close();
   });
 
-  it("abandons an idle room that never started and frees its place on the floor", () => {
-    const database = new RoomDatabase(":memory:");
-    const rooms = new RoomManager(database);
-    const seats = Array.from({ length: 50 }, () => rooms.create("lead", true));
-    expect(() => rooms.create("lead", true)).toThrow(/full/);
+  describe("Room lifecycle sweep", () => {
+    const sweepTime = "2026-10-31T00:00:00.000Z";
+    let database: RoomDatabase;
+    let rooms: RoomManager;
 
-    const stillWaiting = seats[0]!;
-    const idle = seats.slice(1);
-    const backdate = (code: string, lastActiveAt: string) => {
-      const record = database.getRoom(code)!;
-      expect(record.started).toBe(false);
-      database.commitEnvelope(
-        record.code,
-        record.envelope as ResumeEnvelope,
-        lastActiveAt,
-        [],
-        record.started,
-        record.terminalEvent,
-        record.test,
-      );
-    };
-    // Sweep at 2026-10-22T00:00:00.000Z keeps the 72-hour cutoff of 2026-10-19T00:00:00.000Z.
-    backdate(stillWaiting.code, "2026-10-21T00:00:00.000Z");
-    for (const seat of idle) backdate(seat.code, "2026-10-18T00:00:00.000Z");
-
-    expect(database.markAbandoned("2026-10-19T00:00:00.000Z", "2026-10-22T00:00:00.000Z")).toBe(49);
-    expect(database.getRoom(stillWaiting.code)).toMatchObject({
-      started: false,
-      terminalEvent: null,
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      database = new RoomDatabase(":memory:");
+      rooms = new RoomManager(database);
     });
-    for (const seat of idle) {
-      expect(database.getRoom(seat.code)).toMatchObject({
-        started: false,
-        terminalEvent: "abandoned",
-      });
-    }
-    expect(() => rooms.create("lead", true)).not.toThrow();
-    database.close();
-  });
 
-  it("does not let a swept never-started room keep playing off the floor cap", () => {
-    const database = new RoomDatabase(":memory:");
-    const rooms = new RoomManager(database);
-    const held = rooms.create("lead", true);
-    const record = database.getRoom(held.code)!;
-    expect(record.started).toBe(false);
-    database.commitEnvelope(
-      record.code,
-      record.envelope as ResumeEnvelope,
-      "2000-01-01T00:00:00.000Z",
-      [],
-      record.started,
-      record.terminalEvent,
-      record.test,
-    );
+    afterEach(() => {
+      database.close();
+      vi.useRealTimers();
+    });
 
-    // Same cutoff shape as the hourly sweep: abandon only rows idle before `before`.
-    database.markAbandoned("2001-01-01T00:00:00.000Z", "2001-01-02T00:00:00.000Z");
-    while (database.countActiveRooms() < 50) rooms.create("lead", true);
-    expect(database.countActiveRooms()).toBe(50);
+    it("abandons an idle unstarted Room and frees its place on the floor", () => {
+      vi.setSystemTime(new Date("2026-10-27T23:59:59.999Z"));
+      const idle = rooms.create("lead", true);
+      const stored = database.getRoom(idle.code);
+      const snapshot = rooms.snapshot(idle.code, "lead", idle.seatToken);
 
-    let joined = false;
-    try {
-      rooms.join(held.code, "follow");
-      joined = true;
-    } catch (error) {
-      expect(error instanceof Error ? error.message : "").toMatch(/ended/);
-    }
-    if ((database.getRoom(held.code)?.terminalEvent ?? null) === "abandoned")
-      expect(joined).toBe(false);
+      vi.setSystemTime(new Date("2026-10-28T00:00:00.000Z"));
+      const atCutoff = rooms.create("lead", true);
+      for (let i = 0; i < 48; i++) rooms.create("lead", true);
+      expect(() => rooms.create("lead", true)).toThrow(/full/);
 
-    let played = false;
-    try {
-      rooms.action(held.code, "lead", held.seatToken, 0, {
-        type: "CONFIRM_HAND",
-        role: "lead",
-      });
-      played = true;
-    } catch (error) {
-      expect(error instanceof Error ? error.message : "").toMatch(/ended/);
-    }
+      rooms.sweep(Date.parse(sweepTime));
 
-    expect(database.countActiveRooms()).toBeLessThanOrEqual(50);
-    const terminal = database.getRoom(held.code)?.terminalEvent ?? null;
-    if (terminal === "abandoned") {
-      expect(played).toBe(false);
-      expect(database.countActiveRooms()).toBe(50);
-    } else {
-      expect(terminal).toBeNull();
-      expect(played).toBe(true);
-      expect(database.countActiveRooms()).toBe(50);
-    }
+      expect(database.getRoom(idle.code)).toEqual({ ...stored, terminalEvent: "abandoned" });
+      expect(gameEvents(database, idle.code)).toEqual([
+        { type: "abandoned", mode: "online", occurred_at: sweepTime, test: 1 },
+      ]);
+      expect(database.getRoom(atCutoff.code)?.terminalEvent).toBeNull();
+      expect(gameEvents(database, atCutoff.code)).toEqual([]);
+      expect(() => rooms.create("lead", true)).not.toThrow();
+      expect(() => rooms.create("lead", true)).toThrow(/full/);
 
-    const restarted = new RoomManager(database);
-    let playedAfterRestart = false;
-    try {
-      restarted.action(held.code, "lead", held.seatToken, 0, {
-        type: "CONFIRM_HAND",
-        role: "lead",
-      });
-      playedAfterRestart = true;
-    } catch (error) {
-      expect(error instanceof Error ? error.message : "").toMatch(/ended/);
-    }
-    const finalTerminal = database.getRoom(held.code)?.terminalEvent ?? null;
-    expect(database.countActiveRooms()).toBeLessThanOrEqual(50);
-    if (finalTerminal === "abandoned") expect(playedAfterRestart).toBe(false);
-    else expect(playedAfterRestart).toBe(true);
+      for (const manager of [rooms, new RoomManager(database)]) {
+        expect(() => manager.join(idle.code, "follow")).toThrow(/ended/);
+        expect(() =>
+          manager.action(idle.code, "lead", idle.seatToken, snapshot.sequence, {
+            type: "CONFIRM_HAND",
+            role: "lead",
+          }),
+        ).toThrow(/ended/);
+        expect(() => manager.snapshot(idle.code, "lead", "wrong-token")).toThrow(/own that seat/);
+        expect(manager.snapshot(idle.code, "lead", idle.seatToken)).toEqual(snapshot);
+      }
+    });
 
-    database.close();
+    it("expires cached terminal Rooms and hot-seat beacons while retaining a Room at the cutoff", () => {
+      vi.setSystemTime(new Date("2026-09-30T23:59:59.999Z"));
+      const { lead: finished } = finishedRoom(rooms);
+      const beaconCode = "hotseat:expired";
+      database.recordHotseatEvent(beaconCode, "completed", new Date().toISOString());
+      expect(gameEvents(database, finished.code)).toHaveLength(2);
+      expect(gameEvents(database, beaconCode)).toHaveLength(1);
+
+      vi.setSystemTime(new Date("2026-10-01T00:00:00.000Z"));
+      const retained = rooms.create("lead", true);
+      const stored = database.getRoom(retained.code);
+      const snapshot = rooms.snapshot(retained.code, "lead", retained.seatToken);
+
+      rooms.sweep(Date.parse(sweepTime));
+
+      for (const code of [finished.code, beaconCode]) {
+        expect(database.getRoom(code)).toBeNull();
+        expect(gameEvents(database, code)).toEqual([]);
+      }
+      for (const manager of [rooms, new RoomManager(database)]) {
+        expect(() => manager.availableRole(finished.code)).toThrow("Room not found.");
+        expect(() => manager.snapshot(finished.code, "lead", finished.seatToken)).toThrow(
+          "Room not found.",
+        );
+        expect(manager.snapshot(retained.code, "lead", retained.seatToken)).toEqual(snapshot);
+      }
+
+      rooms.sweep(Date.parse(sweepTime));
+      expect(database.getRoom(retained.code)).toEqual({ ...stored, terminalEvent: "abandoned" });
+      expect(gameEvents(database, retained.code)).toEqual([
+        { type: "abandoned", mode: "online", occurred_at: sweepTime, test: 1 },
+      ]);
+
+      rooms.sweep(Date.parse(sweepTime) + 1);
+      expect(() => rooms.snapshot(retained.code, "lead", retained.seatToken)).toThrow(
+        "Room not found.",
+      );
+      expect(gameEvents(database, retained.code)).toEqual([]);
+    });
+
+    it("preserves a completed Room's outcome, events, and Snapshot within retention", () => {
+      vi.setSystemTime(new Date("2026-10-26T00:00:00.000Z"));
+      const { lead } = finishedRoom(rooms);
+      const stored = database.getRoom(lead.code);
+      const events = gameEvents(database, lead.code);
+      const snapshot = rooms.snapshot(lead.code, "lead", lead.seatToken);
+      expect(stored?.terminalEvent).toBe("completed");
+
+      for (const sweptAt of [sweepTime, "2026-10-31T01:00:00.000Z"]) {
+        rooms.sweep(Date.parse(sweptAt));
+        expect(database.getRoom(lead.code)).toEqual(stored);
+        expect(gameEvents(database, lead.code)).toEqual(events);
+        expect(rooms.snapshot(lead.code, "lead", lead.seatToken)).toEqual(snapshot);
+      }
+    });
+
+    it("rolls back abandonment and expiry together, then applies both on retry", () => {
+      vi.setSystemTime(new Date("2026-09-30T23:59:59.999Z"));
+      const expired = rooms.create("lead", true);
+      const expiredRow = database.getRoom(expired.code);
+      const expiredSnapshot = rooms.snapshot(expired.code, "lead", expired.seatToken);
+
+      vi.setSystemTime(new Date("2026-10-27T23:59:59.999Z"));
+      const lead = rooms.create("lead");
+      rooms.join(lead.code, "follow");
+      const confirm = () =>
+        rooms.action(lead.code, "lead", lead.seatToken, 0, { type: "CONFIRM_HAND", role: "lead" });
+      const { snapshot } = confirm();
+      const stored = database.getRoom(lead.code);
+      const events = gameEvents(database, lead.code);
+      database.db.exec(`
+        CREATE TRIGGER fail_expiry AFTER DELETE ON rooms
+        WHEN OLD.terminal_event = 'abandoned'
+        BEGIN
+          SELECT RAISE(ABORT, 'expiry write failed');
+        END;
+      `);
+
+      expect(() => rooms.sweep(Date.parse(sweepTime))).toThrow("expiry write failed");
+      expect(database.getRoom(expired.code)).toEqual(expiredRow);
+      expect(gameEvents(database, expired.code)).toEqual([]);
+      expect(database.getRoom(lead.code)).toEqual(stored);
+      expect(gameEvents(database, lead.code)).toEqual(events);
+      expect(rooms.snapshot(expired.code, "lead", expired.seatToken)).toEqual(expiredSnapshot);
+      expect(confirm()).toEqual({ duplicate: true, snapshot });
+
+      database.db.exec("DROP TRIGGER fail_expiry");
+      rooms.sweep(Date.parse(sweepTime));
+
+      expect(database.getRoom(expired.code)).toBeNull();
+      expect(gameEvents(database, expired.code)).toEqual([]);
+      expect(() => rooms.availableRole(expired.code)).toThrow("Room not found.");
+      expect(database.getRoom(lead.code)).toEqual({ ...stored, terminalEvent: "abandoned" });
+      expect(gameEvents(database, lead.code)).toEqual([
+        ...events,
+        { type: "abandoned", mode: "online", occurred_at: sweepTime, test: 0 },
+      ]);
+      expect(confirm).toThrow(/ended/);
+      expect(rooms.snapshot(lead.code, "lead", lead.seatToken)).toEqual(snapshot);
+    });
   });
 
   it("resumes a version-mismatched active room from its stored snapshot", () => {

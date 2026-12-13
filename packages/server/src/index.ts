@@ -16,17 +16,7 @@ const server = serve({ fetch: app.fetch, port, hostname });
 // `serve` is typed as HTTP/1 or HTTP/2. This process listens with HTTP/1.1.
 const sockets = attachGameSockets(server as Server, rooms);
 
-const maintenance = setInterval(
-  () => {
-    const current = Date.now();
-    database.markAbandoned(
-      new Date(current - 72 * 60 * 60 * 1000).toISOString(),
-      new Date(current).toISOString(),
-    );
-    database.deleteExpired(new Date(current - 30 * 24 * 60 * 60 * 1000).toISOString());
-  },
-  60 * 60 * 1000,
-);
+const maintenance = setInterval(() => rooms.sweep(Date.now()), 60 * 60 * 1000);
 maintenance.unref();
 
 console.log(`[clave] listening on http://${hostname}:${port}`);
