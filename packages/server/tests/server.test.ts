@@ -208,10 +208,6 @@ describe("authoritative room persistence", () => {
         type: "CONFIRM_HAND",
         role: "lead",
       });
-    const starts = () =>
-      database.db
-        .prepare("SELECT type FROM game_events WHERE room_code = ? AND type = 'game_started'")
-        .all(lead.code);
     database.db.exec(`
       CREATE TRIGGER fail_start BEFORE INSERT ON game_events
       WHEN NEW.type = 'game_started'
@@ -224,13 +220,15 @@ describe("authoritative room persistence", () => {
       expect(confirm).toThrow("start write failed");
       expect(rooms.snapshot(lead.code, "lead", lead.seatToken)).toEqual(snapshot);
       expect(database.getRoom(lead.code)).toEqual(before);
-      expect(starts()).toEqual([]);
+      expect(gameEvents(database, lead.code)).toEqual([]);
 
       database.db.exec("DROP TRIGGER fail_start");
       expect(confirm()).toMatchObject({ duplicate: false, snapshot: { sequence: 1 } });
       expect(confirm().duplicate).toBe(true);
       expect(database.getRoom(lead.code)?.started).toBe(true);
-      expect(starts()).toEqual([{ type: "game_started" }]);
+      expect(gameEvents(database, lead.code)).toEqual([
+        expect.objectContaining({ type: "game_started", mode: "online", test: 1 }),
+      ]);
     } finally {
       database.close();
     }
@@ -346,6 +344,22 @@ describe("authoritative room persistence", () => {
         "Room not found.",
       );
       expect(gameEvents(database, retained.code)).toEqual([]);
+    });
+
+    it("preserves a completed Room's outcome, events, and Snapshot within retention", () => {
+      vi.setSystemTime(new Date("2026-10-26T00:00:00.000Z"));
+      const { lead } = finishedRoom(rooms);
+      const stored = database.getRoom(lead.code);
+      const events = gameEvents(database, lead.code);
+      const snapshot = rooms.snapshot(lead.code, "lead", lead.seatToken);
+      expect(stored?.terminalEvent).toBe("completed");
+
+      for (const sweptAt of [sweepTime, "2026-10-31T01:00:00.000Z"]) {
+        rooms.sweep(Date.parse(sweptAt));
+        expect(database.getRoom(lead.code)).toEqual(stored);
+        expect(gameEvents(database, lead.code)).toEqual(events);
+        expect(rooms.snapshot(lead.code, "lead", lead.seatToken)).toEqual(snapshot);
+      }
     });
 
     it("rolls back abandonment and expiry together, then applies both on retry", () => {
