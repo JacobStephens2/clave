@@ -42,6 +42,8 @@ describe("rulebook", () => {
     const host = await openRulebook();
     const text = host.textContent ?? "";
 
+    expect(text).toContain("Claim song bonus");
+    expect(text).toContain("ends the 8-count without a new call");
     expect(text).toContain("Call and answer");
     for (const option of calls.options) {
       expect(text).toContain(option.name);

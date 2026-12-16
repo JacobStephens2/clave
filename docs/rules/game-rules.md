@@ -58,11 +58,10 @@ them, and the song and phrase bonuses grant more.
 lose Connection when you stumble and when a call over you drops; some song bonuses
 restore it. It is capped at 10 and it is worth points at the end - protect it.
 
-**The call.** As your 8-count ends you choose one of two things: take the song card's
-bonus, or **make a call** — one of seven short asks, named aloud, that stands over
-your partner's next 8-count. The song card has two faces and you may turn only one of
-them. An answered call usually pays more than the song card; a dropped call costs the
-couple Connection (section 7.1).
+**The call.** As your dance step ends you can **claim the song bonus** you earned
+or **make a call**. Calling gives up that bonus to ask your partner for one of seven
+things on their next 8-count. An answered call usually pays more than the song card.
+A dropped call costs the couple Connection (section 7.1).
 
 **Afinque.** The groove a couple builds by answering call after call. Each answer adds
 a **link**, and the longer the chain the more Style the next answer is worth. Anything
@@ -106,7 +105,8 @@ is one 8-count. On your turn, do these steps in order:
 1. **Hear the music.** Take $1, then reveal the top song card. Its bonus applies to
    this 8-count only.
 2. **Dance.** Play cards from your hand as described in section 6 — or stumble. As
-   your dance step ends, **take the song or make a call** (section 7.1).
+   your dance step ends, **claim the song bonus** if earned or **make a call** if
+   available (section 7.1).
 3. **Take a lesson** _(optional)_. Buy one card from the lessons (section 8). A group
    class goes to your discard pile; a private lesson goes on **top of your draw
    pile** — you just learned it.
@@ -242,8 +242,13 @@ the last of each phrase also prints a **favoured call** (★). The full deck is 
 
 ### 7.1 The call and the answer
 
+**Claim song bonus.** Meet the goal on this 8-count's song card and you can collect
+its reward for the couple. Claiming ends your dance step with no new call for your
+partner. You can still buy a lesson. If you missed the goal, you can finish the
+8-count without a bonus.
+
 **Making a call.** As your dance step ends — never on a stumble — you may name one of
-the seven calls below instead of taking the song card's bonus. It stands over your
+the seven calls below instead of claiming the song bonus. It stands over your
 partner's next 8-count. If the song card's condition went unmet, you give up nothing.
 
 You may make a call only if:
@@ -291,7 +296,7 @@ covering a call spends the card and nothing else.
 
 > **Example.** The couple is in Open on 8-count 3 — _Catch the horns_, "+1 Style if
 > you play a Flourish". Ana dances **Lead Right Turn** for 1 Style, but she holds no
-> Flourish, so the song card would pay her nothing. Instead of taking the song she
+> Flourish, so she gives up no bonus when she
 > calls **Change the room**, 8-count 3's favoured call (★). On 8-count 4 Beto dances
 > **Cross Body Lead — Open** for 2 Style and transitions to **Closed Position**: the
 > position changed, so the call is answered — 3 Style for the call and 1 for calling
@@ -310,8 +315,8 @@ player's. Each answer adds a **link**, and the link pays the answer extra Style.
 
 Five links is the most it holds. It **breaks to zero** on a dropped call, a covered
 call, a stumble, or an 8-count in which no Move was danced, and it **resets to zero**
-at every phrase ending. Saying nothing does not break it: take the song, and the chain
-survives as long as your partner dances a Move.
+at every phrase ending. Claiming a song bonus leaves the chain intact if you danced
+a Move and answered any call you received.
 
 > **Example** (the same game, afinque at one link). On 8-count 5 Ana dances and calls
 > **Open it up**. Beto answers it from Open on 8-count 6: 1 Style for the call, and
@@ -418,7 +423,7 @@ Everything else is unchanged.
 
 1. Take $1, reveal a song card
 2. Dance: up to 2 Positions + 1 Move + 1 Flourish — or basic (nothing) — or stumble;
-   then **take the song** or **make a call**
+   then **claim the song bonus** if earned or **make a call** if available
 3. Optionally buy 1 lesson (group class → discard · private lesson → top of your draw
    pile)
 4. Discard your whole hand, draw 4

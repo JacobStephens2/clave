@@ -159,8 +159,10 @@ function RulesDialog({ onClose, section }: { onClose: () => void; section: strin
             </li>
             {call ? (
               <li>
-                <strong>Say something.</strong> As your dance step ends, take the song moment’s
-                bonus—or make a call for your partner’s next 8-count instead.
+                <strong>Finish your dance step.</strong> When your Move meets the song card’s goal,
+                choose <strong>Claim song bonus</strong> to collect the reward for both of you. This
+                ends the 8-count without a new call. Choose <strong>Make a call</strong> to give up
+                the bonus and ask your partner for a Move on their next 8-count.
               </li>
             ) : null}
             <li>
@@ -263,9 +265,9 @@ function RulesDialog({ onClose, section }: { onClose: () => void; section: strin
             body: (
               <>
                 <p>
-                  As your dance step ends—never on a stumble—you may name one of these calls instead
-                  of taking the song moment’s bonus. Your call stands over your partner’s next
-                  8-count. If the song’s condition went unmet, calling costs you nothing.
+                  Making a call gives up this 8-count’s song bonus. Your partner has their next
+                  8-count to answer it. If you haven’t earned a bonus, you can still call. You can’t
+                  make a call when you stumble.
                 </p>
                 <p>
                   Each call asks your partner for one thing, and every call needs a Move: the basic
@@ -334,8 +336,8 @@ function RulesDialog({ onClose, section }: { onClose: () => void; section: strin
                   {call.afinqueBonus.length} links is the most it holds. It breaks to zero on a
                   dropped call, a covered call, a stumble, or an 8-count with no Move in it
                   {call.resetAfinqueAtPhraseEnd ? ", and it resets at every phrase ending" : ""}.
-                  Saying nothing does not break it—take the song, and the chain survives as long as
-                  your partner dances a Move.
+                  Claiming a song bonus keeps your links if you danced a Move and answered any call
+                  you received.
                 </p>
               </>
             ),

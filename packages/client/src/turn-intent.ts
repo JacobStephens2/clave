@@ -104,7 +104,7 @@ export interface CallPicker {
   readonly options: readonly CallOffer[];
   readonly outcome:
     { readonly kind: "continues" } | { readonly kind: "lost"; readonly warning: string };
-  /** What taking the song would have paid, when a call gives that up. */
+  /** What the song bonus would have paid, when a call gives that up. */
   readonly givesUp: string | null;
   /**
    * What leaving the standing call unanswered costs, reprinted because the open sheet covers
@@ -566,11 +566,11 @@ function instructionFor(view: PlayerSnapshot, moment: StepMoment): string | null
     case "both":
       return "Change the Position for your partner before adding a Flourish. Both are optional.";
     case "transition":
-      return "A transition sets the Position your partner starts from. Finish now to leave it as it is.";
+      return `Finish now to leave your partner in ${floorPosition(view)}, or play a Position to change it first.`;
     case "flourish":
       return "A Flourish matches the Position your Move started from, even after a transition.";
     case "neither":
-      return "Finish to collect your rewards.";
+      return "After this 8-count, you can buy a lesson or save your money.";
   }
 }
 
@@ -647,7 +647,7 @@ function dropsCall(view: PlayerSnapshot): boolean {
 }
 
 /**
- * Taking the song: what ending the 8-count here really pays, netted by the engine — the song
+ * Claiming the song bonus: what ending the 8-count here really pays, netted by the engine — the song
  * card and the call standing over it together — plus what it costs beside the score, so the
  * gold control can never promise a Connection it hands straight back to a dropped call.
  */
@@ -658,10 +658,11 @@ function endLabel(view: PlayerSnapshot): string {
     view.turn.cardsPlayed === 0
       ? "Dance the basic"
       : bonus
-        ? "Take the song"
+        ? "Claim song bonus"
         : "Finish the 8-count";
+  const change = net ? netWords(net) : bonus;
   const tail = [
-    net ? netWords(net) : bonus,
+    change && bonus && view.call?.met ? `${change} total` : change,
     dropsCall(view) ? "drops the call" : null,
     net?.lost ? "ends the dance" : null,
   ]
@@ -887,7 +888,7 @@ function danceControls(view: PlayerSnapshot, staged: string | null): DanceContro
     return { kind: "return", label: "Return Position to hand", hold: holdControl(view, staged) };
   const controls: DanceRowControl[] = [];
   for (const action of view.legalActions) {
-    // Taking the song. The calls are a picker of their own, not more buttons in this row.
+    // The no-call option ends the dance step. Named calls have a separate picker.
     if (action.type === "END_DANCE" && action.callId === null)
       controls.push({ kind: "end", action, label: endLabel(view) });
   }

@@ -7,7 +7,7 @@ const choose = (page: Page, name: RegExp) => page.getByRole("button", { name }).
 async function openFloor(page: Page) {
   await choose(page, /Open Position/);
   await choose(page, /Follow Left Turn/);
-  await expect(page.getByRole("heading", { name: /Bank the bonus/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Claim the bonus/ })).toBeVisible();
 }
 
 test("rehearses both endings without replacing the real dance", async ({ page }) => {
@@ -29,18 +29,18 @@ test("rehearses both endings without replacing the real dance", async ({ page })
   await choose(page, /Cross Body Lead/);
   await expect(page.getByRole("status")).toContainText("Needs Closed");
   await choose(page, /Follow Right Turn/);
-  await choose(page, /Take the song/);
+  await choose(page, /Claim song bonus/);
   await expect(page.getByRole("heading", { name: "Perfect answer!" })).toBeVisible();
   await expect(page.locator(".practice-finish")).toContainText(
     "4 Style · 4 Connection · 1 afinque",
   );
   await choose(page, /Try a different ending/);
   await openFloor(page);
-  await choose(page, /Take the song/);
+  await choose(page, /Claim song bonus/);
   await choose(page, /Play as the Follow/);
   await choose(page, /Follow Right Turn/);
   await choose(page, /Hand Twist/);
-  await choose(page, /Take the song/);
+  await choose(page, /Claim song bonus/);
   await expect(page.locator(".practice-finish")).toContainText(
     "4 Style · 5 Connection · 0 afinque",
   );
@@ -79,7 +79,7 @@ test("points to the opening pair even with a mismatched hold available", async (
   await expect(stage).toBeInViewport();
   await stage.click();
   await choose(page, /Dance move/);
-  await choose(page, /Take the song/);
+  await choose(page, /Claim song bonus/);
   await expect(page.locator(".landing")).toContainText("Clean");
   await expect(page.getByRole("region", { name: "Shared goals" })).toContainText(
     "Danced from Open",

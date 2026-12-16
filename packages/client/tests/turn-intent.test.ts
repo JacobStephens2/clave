@@ -503,7 +503,7 @@ describe("the heading and the floor hint share one moment", () => {
     expect(step.floorHint).toBe("Your 8-count");
     expect(step.telling).toMatchObject({
       heading: "Finish the 8-count",
-      instruction: "Finish to collect your rewards.",
+      instruction: "After this 8-count, you can buy a lesson or save your money.",
       openingGuide: null,
       controls: {
         kind: "row",
@@ -511,7 +511,7 @@ describe("the heading and the floor hint share one moment", () => {
           {
             kind: "end",
             action: { type: "END_DANCE", role: "lead", callId: null },
-            label: "Take the song · +1 Connection",
+            label: "Claim song bonus · +1 Connection",
           },
           { kind: "undo", action: { type: "UNDO_TURN", role: "lead" }, label: "Reset turn" },
         ],
@@ -814,7 +814,7 @@ describe("lesson sentences", () => {
 });
 
 describe("ending the dance step", () => {
-  it("names what taking the song pays, from the snapshot's own bonus", () => {
+  it("names what claiming the bonus pays, from the snapshot's own bonus", () => {
     const state = applyOk(establishedState(), {
       type: "PLAY_MOVE",
       role: "lead",
@@ -827,7 +827,7 @@ describe("ending the dance step", () => {
     expect(controls?.kind).toBe("row");
     expect(controls?.kind === "row" && controls.controls[0]).toMatchObject({
       kind: "end",
-      label: "Take the song · +1 Connection",
+      label: "Claim song bonus · +1 Connection",
     });
   });
 
@@ -863,7 +863,7 @@ describe("ending the dance step", () => {
     expect(view.call?.met).toBe(false);
     expect(view.turn.ifEndedNow).toEqual({ style: 1, connection: -1, lost: false });
     expect(endControlOf(readDanceStep(view, NO_INTENT)).label).toBe(
-      "Take the song · +1 Style, −1 Connection · drops the call",
+      "Claim song bonus · +1 Style, −1 Connection · drops the call",
     );
   });
 
@@ -879,7 +879,9 @@ describe("ending the dance step", () => {
     expect(view.call?.met).toBe(true);
     // The song card's +1 Style, and the call's own 1 Style collected with it.
     expect(view.turn.ifEndedNow).toEqual({ style: 2, connection: 0, lost: false });
-    expect(endControlOf(readDanceStep(view, NO_INTENT)).label).toBe("Take the song · +2 Style");
+    expect(endControlOf(readDanceStep(view, NO_INTENT)).label).toBe(
+      "Claim song bonus · +2 Style total",
+    );
   });
 
   it("says when the Connection a dropped call costs ends the dance", () => {

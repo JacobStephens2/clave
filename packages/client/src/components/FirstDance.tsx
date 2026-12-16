@@ -87,11 +87,11 @@ export function FirstDance({ onExit }: { onExit: () => void }) {
       `${position?.card.name} is staged. Play a Move that starts there to put both cards on the floor and score Style.`,
     ],
     call: [
-      "Bank the bonus or make a call?",
-      `${view.currentSong?.description}. Take that bonus or trade it for a call. If the Follow answers, you score Style together. A dropped call costs ${view.rules.call?.missConnectionCost} Connection.`,
+      "Claim the bonus or make a call?",
+      `You met the goal for “${view.currentSong?.title}”. Claim the song bonus to end this 8-count with no new call, or trade it for a chance at extra Style. A dropped call costs ${view.rules.call?.missConnectionCost} Connection.`,
     ],
     pass: [
-      last?.callMade ? `You called “${last.callMade.name}”` : "Bonus banked",
+      last?.callMade ? `You called “${last.callMade.name}”` : "Song bonus claimed",
       `You leave ${position?.card.name} for the Follow. In a full game you can spend practice money on a lesson to grow your deck. Save it this time and switch roles.`,
     ],
     answer: [
@@ -104,7 +104,7 @@ export function FirstDance({ onExit }: { onExit: () => void }) {
         : call?.met
           ? "That answers the call!"
           : "Your Move fits!",
-      `${view.currentSong?.description}. ${turn.flourished ? "Take the song to collect your reward." : "Add a Flourish for extra Style, or take the song now to finish."}`,
+      `${view.currentSong?.description}. ${turn.flourished ? "Claim the song bonus to finish this 8-count." : "Add a Flourish for extra Style, or claim the song bonus now to finish."}`,
     ],
     recap: [
       last?.rung === "perfect"
@@ -223,7 +223,7 @@ export function FirstDance({ onExit }: { onExit: () => void }) {
               <span>
                 <small>{step === "answer" ? "Skip the Move" : view.currentSong?.title}</small>
                 <strong>{end.label}</strong>
-                {step === "call" && "Keep the song bonus. The Follow starts with no call."}
+                {step === "call" && "The Follow starts with no call to answer."}
               </span>
             </button>
           )}

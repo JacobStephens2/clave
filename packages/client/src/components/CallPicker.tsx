@@ -6,7 +6,7 @@ export const CALL_SHEET_ID = "call-sheet";
 const CLOSED_ID = "call-picker-closed";
 
 /**
- * The disclosure beside "take the song". Disabled with one short line when the rules close the
+ * The disclosure beside the song bonus. Disabled with one short line when the rules close the
  * window: no call crosses a phrase ending, and none is made from a floor you did not leave.
  */
 export function CallPickerTrigger({
@@ -18,6 +18,7 @@ export function CallPickerTrigger({
   open: boolean;
   onOpen: () => void;
 }) {
+  const trade = picker.givesUp && picker.options.length > 0;
   return (
     <span className="call-picker">
       <button
@@ -25,11 +26,17 @@ export function CallPickerTrigger({
         className="button outline call-picker-trigger"
         aria-expanded={open}
         aria-controls={CALL_SHEET_ID}
-        aria-describedby={picker.closed ? CLOSED_ID : undefined}
+        aria-label={picker.label}
+        aria-describedby={picker.closed ? CLOSED_ID : trade ? "call-trade-note" : undefined}
         disabled={picker.options.length === 0}
         onClick={onOpen}
       >
-        {picker.label}
+        <span>{picker.label}</span>
+        {trade && (
+          <small id="call-trade-note" className="choice-note">
+            Give up the bonus
+          </small>
+        )}
       </button>
       {picker.closed && (
         <small className="call-picker-closed" id={CLOSED_ID}>
@@ -100,7 +107,7 @@ export function CallSheet({
             <p>
               {picker.outcome.kind === "lost"
                 ? picker.outcome.warning
-                : `Your partner answers it on the next 8-count. ★ pays extra if answered.${picker.missCost === undefined ? "" : ` A dropped call costs ${picker.missCost} Connection. If you’re running low, consider taking the song.`}`}
+                : `Your partner answers it on the next 8-count. ★ pays extra if answered.${picker.missCost === undefined ? "" : ` A dropped call costs ${picker.missCost} Connection. If you’re running low, consider finishing without a call.`}`}
             </p>
           </div>
           <button type="button" className="inspector-close" onClick={onClose}>

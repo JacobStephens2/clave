@@ -14,11 +14,11 @@ const stumble = (page: Page) =>
   });
 
 /**
- * The button that ends the dance step. It names what taking the song pays whenever this
- * 8-count met the song card, so it reads "Take the song · +1 Style" as often as not.
+ * The button that ends the dance step. It names what claiming the bonus pays whenever this
+ * 8-count met the song card, so it reads "Claim song bonus · +1 Style" as often as not.
  */
 const endDance = (page: Page) =>
-  page.getByRole("button", { name: /^(Take the song|Finish the 8-count)/ });
+  page.getByRole("button", { name: /^(Claim song bonus|Finish the 8-count)/ });
 
 async function finishBasicTurn(page: Page) {
   await page.getByRole("button", { name: "Dance the basic" }).click();
@@ -709,7 +709,17 @@ test("shows each score change, a landed song bonus, and a recap at the handoff",
   await expect(styleStat.locator(".hud-delta.up")).toHaveText(`+${moveStyle}`);
   await expect(scoreStatus).toContainText(`Lead danced ${moveName}`);
 
+  await expect(page.locator(".bonus-ready")).toBeVisible();
+  await expect(endDance(page)).toHaveAccessibleName("Claim song bonus · +1 Connection");
+  await expect(endDance(page)).toHaveAccessibleDescription("End this 8-count without a new call");
+  await expect(page.getByRole("button", { name: "Make a call" })).toHaveAccessibleDescription(
+    "Give up the bonus",
+  );
+  await expect(page.locator(".dance-step-note")).toContainText("leave your partner in Closed");
   await endDance(page).click();
+  await expect(page.locator(".bonus-ready")).toHaveCount(0);
+  await expect(page.locator(".landing")).toContainText("Leaving Closed for your partner");
+  await expect(page.getByRole("button", { name: /Finish turn/ })).toBeVisible();
   await expect(page.locator(".song-card .song-landed")).toHaveText("Landed · +1 Connection");
   await expect(connectionStat.locator(".hud-delta.up")).toHaveText("+1");
   await expect(scoreStatus).toContainText("Connection up 1. Settle in lands: +1 Connection.");

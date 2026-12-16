@@ -39,8 +39,10 @@ adjudicated build plan is [`docs/plans/clave-plan.md`](docs/plans/clave-plan.md)
   joined by a shared room code. Hot-seat games are saved in the browser after
   every accepted action; online rooms are saved transactionally in SQLite, and a
   reloaded device reclaims its seat and resumes the game.
-- **Call and answer:** as your 8-count ends you either take the song card's bonus
-  or make one of seven named **calls** over your partner's next 8-count. Answer it
+- **Claim song bonus** collects the reward shown on the song card and ends your
+  dance step without a new call. You can still take a lesson before handing over.
+- **Make a call** gives up that bonus to ask your partner for one of seven
+  things on their next 8-count. Answer a call
   for Style and another link of **afinque** — the groove the couple builds by
   answering call after call — or drop it and lose Connection. Cover a call you
   can't answer with a Recovery card, take or **adjust the hold** to fix the floor

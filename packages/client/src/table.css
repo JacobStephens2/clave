@@ -1150,3 +1150,38 @@
     padding: 9px 6px;
   }
 }
+
+.bonus-ready {
+  display: inline-block;
+  margin-left: 8px;
+  color: var(--cream);
+  background: #115253;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.game .turn-actions .button:has(.choice-note) {
+  display: grid;
+  place-content: center;
+  gap: 3px;
+  line-height: 1.15;
+}
+.choice-note {
+  display: block;
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: 0;
+  line-height: 1.2;
+}
+.call-picker .choice-note {
+  color: var(--cream);
+}
+@media (max-width: 740px) {
+  .bonus-ready {
+    font-size: 9px;
+    margin-left: 4px;
+  }
+}

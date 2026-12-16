@@ -40,11 +40,11 @@ async function playCard(page: Page, card: Locator, action: string) {
 }
 
 /**
- * The button that ends the dance step. It names what taking the song pays when this 8-count
+ * The button that ends the dance step. It names what claiming the bonus pays when this 8-count
  * met the song card, and says "Dance the basic" while no card has been played.
  */
 const endDance = (page: Page) =>
-  page.getByRole("button", { name: /^(Take the song|Finish the 8-count|Dance the basic)/ });
+  page.getByRole("button", { name: /^(Claim song bonus|Finish the 8-count|Dance the basic)/ });
 
 const callBanner = (page: Page) =>
   page.getByRole("region", { name: "The call standing over this 8-count" });
@@ -90,7 +90,7 @@ test("calls, hands over, answers, and pays the call out", async ({ page }, testI
   const favoured = calls.options.find(
     (option) => option.id === content.song.cards[0]!.favouredCall,
   );
-  const songPays = (await endDance(page).innerText()).split("·").at(-1)!.trim();
+  const songPays = (await endDance(page).locator("span").innerText()).split("·").at(-1)!.trim();
 
   const trigger = page.getByRole("button", { name: "Make a call" });
   await expect(trigger).toBeEnabled();

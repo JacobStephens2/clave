@@ -1,3 +1,4 @@
+- [x] Explain claiming the song bonus and the choice to make a call at the table, in First dance and in the rulebook.
 - [x] Play a full song with a cooperative bot in either role, with private hands, paced turns and a separate local save.
 - [x] Redesign the home screen and table, teach a playable first dance, show phrase goals and test the result across devices.
 - [x] Deepen the engine's legal actions and refusals (issue #55) with one checked action inventory, preserved Snapshot ordering, and a Recovery cover regression.

@@ -290,6 +290,7 @@ function SongMoment({ view }: { view: PlayerSnapshot }) {
         </div>
       </div>
     );
+  const bonusReady = view.phase === "dance" && view.turn.moveCardId && view.turn.songBonus;
   const landed =
     view.phase === "lesson"
       ? [
@@ -306,6 +307,7 @@ function SongMoment({ view }: { view: PlayerSnapshot }) {
       <div>
         <small>
           {view.currentSong.section} · {view.currentSong.moment}
+          {bonusReady && <b className="bonus-ready">✓ Bonus ready</b>}
         </small>
         <h3>{view.currentSong.title}</h3>
         <p>
@@ -732,6 +734,12 @@ function TurnActions({
           ? `Try ${match.name} from ${view.table.position?.card.name} for +${match.style} Style.`
           : telling.instruction));
     const hold = controls.kind === "return" ? controls.hold : null;
+    const bonusNote =
+      view.turn.moveCardId && view.turn.songBonus && !view.turn.ifEndedNow?.lost
+        ? telling.picker?.options.length
+          ? "End this 8-count without a new call"
+          : "End this 8-count and go to lessons"
+        : null;
     return (
       <div className="turn-actions">
         <div className="step-heading">
@@ -770,9 +778,16 @@ function TurnActions({
                     <button
                       type="button"
                       className={canDance || call?.price ? "button outline" : "button gold"}
+                      aria-label={bonusNote ? control.label : undefined}
+                      aria-describedby={bonusNote ? "claim-bonus-note" : undefined}
                       onClick={() => dispatch(control.action)}
                     >
-                      {control.label}
+                      <span>{control.label}</span>
+                      {bonusNote && (
+                        <small className="choice-note" id="claim-bonus-note">
+                          {bonusNote}
+                        </small>
+                      )}
                       {view.turn.cardsPlayed === 0 && !call && (
                         <small aria-hidden="true" className="skip-label">
                           Skip playing cards

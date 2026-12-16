@@ -70,7 +70,7 @@ test("a reload in Coco’s turn resumes with the same human seat and no handoff"
   await choose(page, /Keep dance/);
   await choose(page, /Resume with Coco/);
   await expect(page.locator(".song-count > span")).toHaveText("02");
-  await expect(page.getByRole("button", { name: /Take the song/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Claim song bonus/ })).toBeVisible();
   await choose(page, /Return home/);
   await choose(page, /Play with a bot/);
   await choose(page, /Start over/);
