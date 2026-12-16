@@ -14,6 +14,7 @@ import {
   callDefinition,
   callMet,
   endDanceCandidates,
+  legalActions,
   nextAfinqueLink,
   songBonusFor,
   standingCall,
@@ -162,6 +163,9 @@ export interface PlayerSnapshot {
     ifCalledNow?: { lost: boolean; nextAnswer: { links: number; nextBonus: number } | null } | null;
   };
   signal: { role: Role; card: CardView } | null;
+  /** Private, shortest sequence of hand cards that answers the current call. Empty if
+   * no line remains. Omitted for spectators, settled calls and older servers. */
+  answerHint?: string[];
   legalActions: GameAction[];
   /** Empty unless it is this viewer's dance step. Omitted means the chosen action is legal. */
   floorRefusals: { instanceId: string; code: string }[];
@@ -217,6 +221,42 @@ function endDanceResults(state: GameState, contentSet: ContentSet) {
   return { songResult, callResult };
 }
 
+// Search only the remaining dance step, never the partner's hand or a future draw.
+// Every edge consumes a hand card. A call already has an established Position,
+// so opening pairs, signals, covering, undo and turn-ending actions are excluded.
+function answerHint(state: GameState, contentSet: ContentSet, actions: GameAction[]): string[] {
+  const call = standingCall(state);
+  if (!call) return [];
+  const queue = [{ state, path: [] as string[] }];
+  for (const node of queue) {
+    const available =
+      node.state === state ? actions : legalActions(node.state, state.activeRole, contentSet);
+    for (const action of available) {
+      let id: string;
+      switch (action.type) {
+        case "PLAY_MOVE":
+          id = action.moveInstanceId;
+          break;
+        case "TRANSITION":
+        case "ADJUST":
+          id = action.positionInstanceId;
+          break;
+        case "PLAY_FLOURISH":
+          id = action.flourishInstanceId;
+          break;
+        default:
+          continue;
+      }
+      const result = applyAction(node.state, action, contentSet);
+      if (!result.ok) continue;
+      const path = [...node.path, id];
+      if (callMet(result.state, state.activeRole, contentSet, call)) return path;
+      queue.push({ state: result.state, path });
+    }
+  }
+  return [];
+}
+
 function cardView(
   instance: CardInstance | null,
   cards: Record<string, DanceCard>,
@@ -251,6 +291,8 @@ export function snapshotFor(
   });
   // Both viewers see the same forecasts for the active player's choices.
   const { songResult, callResult } = endDanceResults(state, contentSet);
+  const availability = actionAvailability(state, role, contentSet);
+  const call = callView(state, contentSet);
 
   return {
     engineVersion: state.engineVersion,
@@ -353,7 +395,10 @@ export function snapshotFor(
       advancedDeckCount: state.market.advancedDeck.length,
       privateLessonAvailable: !state.phrase.privateLessonTakenThisRound,
     },
-    call: callView(state, contentSet),
+    call,
+    ...(call && !call.met && state.activeRole === role && state.phase === "dance"
+      ? { answerHint: answerHint(state, contentSet, availability.legalActions) }
+      : {}),
     calls: (contentSet.rules.call?.options ?? []).map((option) => ({
       id: option.id,
       name: option.name,
@@ -388,7 +433,7 @@ export function snapshotFor(
       state.signal && signaledInstance
         ? { role: state.signal.role, card: cardView(signaledInstance, cards)! }
         : null,
-    ...actionAvailability(state, role, contentSet),
+    ...availability,
     // A window while the dance runs: a long song logs more than any screen in play shows. The
     // end screen recaps the whole song from its own sentences, and is sent once.
     log:

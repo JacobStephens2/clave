@@ -35,6 +35,11 @@ rung is one 8-count, the bonus is a whole phrase)
 
 ## Games and their storage
 
+**First dance**:
+A replayable rehearsal of two turns. One player tries both roles, choosing between
+the song bonus and a call as Lead, then dancing from the Position they left as Follow.
+_Avoid_: lesson (a purchase during a regular turn), solo game
+
 **Room**:
 A two-device game the server holds under a room code, with one seat for the Lead and one for
 the Follow.

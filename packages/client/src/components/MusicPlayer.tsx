@@ -28,6 +28,7 @@ const otherCue = (cue: HouseBandCue): HouseBandCue => (cue === "cuerpo" ? "montu
 
 interface MusicContextValue {
   openPlayer: () => void;
+  setPracticeCue: (cue: HouseBandCue | null) => void;
   enabled: boolean;
 }
 
@@ -50,7 +51,10 @@ export function MusicProvider({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [practiceCue, setPracticeCue] = useState<HouseBandCue | null>(null);
   const [enabled, setEnabled] = useState(savedMusicPreference);
+  // Starting or leaving a dance dismisses the drawer before a private handoff.
+  useEffect(() => setOpen(false), [view?.gameId, practiceCue]);
   /** True once a gesture has given us a running context: before that nothing can sound. */
   const [awake, setAwake] = useState(false);
   const [playing, setPlaying] = useState<HouseBandCue | null>(null);
@@ -59,7 +63,7 @@ export function MusicProvider({
   const band = useRef<HouseBand | null>(null);
   const loops = useRef(new Map<HouseBandCue, Promise<AudioBuffer>>());
 
-  const wanted = enabled ? cueFor(view) : null;
+  const wanted = enabled ? (cueFor(view) ?? practiceCue) : null;
   const state = bandState({ enabled, failed, wanted, playing });
 
   /** Called from inside a user gesture, which is the only place a context may be built. */
@@ -172,7 +176,7 @@ export function MusicProvider({
   );
 
   const value = useMemo<MusicContextValue>(
-    () => ({ openPlayer: () => setOpen(true), enabled }),
+    () => ({ openPlayer: () => setOpen(true), enabled, setPracticeCue }),
     [enabled],
   );
 
@@ -223,6 +227,16 @@ export function MusicProvider({
       </aside>
     </MusicContext.Provider>
   );
+}
+
+// The rehearsal owns its own snapshot and leaves the saved game alone.
+export function usePracticeMusic(view: PlayerSnapshot) {
+  const music = useContext(MusicContext);
+  const cue = cueFor(view);
+  useEffect(() => {
+    music?.setPracticeCue(cue);
+    return () => music?.setPracticeCue(null);
+  }, [music?.setPracticeCue, cue]);
 }
 
 export function MusicButton({ compact = false }: { compact?: boolean }) {

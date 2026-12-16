@@ -95,12 +95,12 @@ export function CallSheet({
       <section className="call-sheet-panel" onClick={(event) => event.stopPropagation()}>
         <header className="call-sheet-heading">
           <div>
-            <small>Say it with the dance</small>
+            <small>Connection · {picker.connection}</small>
             <h2 id="call-sheet-title">Make a call</h2>
             <p>
               {picker.outcome.kind === "lost"
                 ? picker.outcome.warning
-                : "Your partner answers it on the next 8-count."}
+                : `Your partner answers it on the next 8-count. ★ pays extra if answered.${picker.missCost === undefined ? "" : ` A dropped call costs ${picker.missCost} Connection. If you’re running low, consider taking the song.`}`}
             </p>
           </div>
           <button type="button" className="inspector-close" onClick={onClose}>

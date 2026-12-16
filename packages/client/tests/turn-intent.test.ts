@@ -312,8 +312,7 @@ describe("the heading and the floor hint share one moment", () => {
     expect(step.telling).toMatchObject({
       heading: "Open the floor with a Position",
       instruction: null,
-      openingGuide:
-        "Stage any highlighted Position from your hand, then add a Move that dances from it.",
+      openingGuide: "Try Closed Position → Cross Body Lead — Closed for +2 Style.",
     });
     expect(step.telling?.controls).toEqual({
       kind: "row",
@@ -356,8 +355,7 @@ describe("the heading and the floor hint share one moment", () => {
       heading: "Complete the opening",
       instruction: null,
       note: "The hold gives up this 8-count\u2019s song bonus.",
-      openingGuide:
-        "Closed Position is staged. Play a highlighted matching Move next. Or take the hold with it alone — that gives up the song bonus.",
+      openingGuide: "Closed Position is staged. Play Cross Body Lead — Closed for +2 Style.",
       picker: null,
       controls: {
         kind: "return",
@@ -421,7 +419,7 @@ describe("the heading and the floor hint share one moment", () => {
     expect(view.legalActions.some((action) => action.type === "ADJUST")).toBe(false);
     expect(step.floorHint).toBe("Your 8-count");
     expect(step.telling).toMatchObject({
-      heading: "Play a Move first",
+      heading: "No matching Move",
       instruction: "No Move in your hand includes Open. Dance the basic or Stumble below.",
       openingGuide: null,
     });
@@ -459,8 +457,9 @@ describe("the heading and the floor hint share one moment", () => {
     const step = readDanceStep(view, NO_INTENT);
     expect(step.floorHint).toBe("Now drag a highlighted Position here");
     expect(step.telling).toMatchObject({
-      heading: "Move played — add a Position",
-      instruction: "Your Move is on the floor. Add a highlighted Position or Flourish, or finish.",
+      heading: "Move played — change Position or finish",
+      instruction:
+        "Change the Position for your partner before adding a Flourish. Both are optional.",
       openingGuide: null,
     });
     expectPlayable(offerFor(step, id("flo_001")), "Flourish", {
@@ -486,7 +485,8 @@ describe("the heading and the floor hint share one moment", () => {
     expect(step.floorHint).toBe("Now drag a highlighted Flourish here");
     expect(step.telling).toMatchObject({
       heading: "Add a Flourish—or finish",
-      instruction: "Your Move is on the floor. Add a highlighted Flourish, or finish the 8-count.",
+      instruction:
+        "A Flourish matches the Position your Move started from, even after a transition.",
       openingGuide: null,
     });
   });
@@ -503,7 +503,7 @@ describe("the heading and the floor hint share one moment", () => {
     expect(step.floorHint).toBe("Your 8-count");
     expect(step.telling).toMatchObject({
       heading: "Finish the 8-count",
-      instruction: "Your Move is on the floor. Finish the 8-count when you’re ready.",
+      instruction: "Finish to collect your rewards.",
       openingGuide: null,
       controls: {
         kind: "row",

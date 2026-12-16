@@ -22,6 +22,7 @@ import {
   type HandOffer,
   type TurnIntent,
 } from "../turn-intent.js";
+import { AnswerHint, DealGuide, Landing, PhraseGoals } from "./TableGuide.js";
 import { AfinqueMeter } from "./AfinqueMeter.js";
 import { CallBanner } from "./CallBanner.js";
 import { CallPickerTrigger, CallSheet } from "./CallPicker.js";
@@ -278,7 +279,7 @@ function SongMoment({ view }: { view: PlayerSnapshot }) {
     return (
       <div className="song-card waiting">
         <div>
-          <small>Music</small>
+          <small>Before the song</small>
           <h3>Opening hands</h3>
           <p>Look for a matching Position and Move.</p>
         </div>
@@ -683,19 +684,20 @@ function TurnActions({
         {invite && <InvitePartner code={invite} />}
         <div className="setup-heading">
           <small>Opening hand</small>
-          <strong>Ready to dance?</strong>
-          <p>
-            Look for a Position and a Move you can dance from it. The Lead chooses the first
-            Position.
-          </p>
+          <strong>{mulligan ? "Redraw or keep?" : "Ready to dance?"}</strong>
+          <p>Keep your cards private. Tap any card to read it.</p>
         </div>
         <div className="button-row">
           {mulligan && (
-            <button type="button" className="button outline" onClick={() => dispatch(mulligan)}>
+            <button type="button" className="button gold" onClick={() => dispatch(mulligan)}>
               Mulligan once
             </button>
           )}
-          <button type="button" className="button gold" onClick={() => dispatch(confirm)}>
+          <button
+            type="button"
+            className={mulligan ? "button outline" : "button gold"}
+            onClick={() => dispatch(confirm)}
+          >
             Keep this hand
           </button>
         </div>
@@ -718,24 +720,30 @@ function TurnActions({
   if (view.phase === "dance") {
     if (!telling) return null;
     const controls = telling.controls;
+    const move = view.legalActions.find((a) => a.type === "PLAY_MOVE");
+    const match =
+      move && view.self.hand.find((entry) => entry.instanceId === move.moveInstanceId)?.card;
+    const canDance = Boolean(move || telling.openingGuide);
+    const advice = view.answerHint
+      ? null
+      : (telling.openingGuide ??
+        (match?.type === "move"
+          ? `Try ${match.name} from ${view.table.position?.card.name} for +${match.style} Style.`
+          : telling.instruction));
     const hold = controls.kind === "return" ? controls.hold : null;
     return (
       <div className="turn-actions">
         <div className="step-heading">
-          <span>2</span>
-          <div>
-            <small>Dance</small>
+          <div aria-live="polite">
+            <small>{roleName(view.viewerRole)} · Dance</small>
             <strong>{telling.heading}</strong>
-            {telling.note && <span className="step-note">{telling.note}</span>}
-            {telling.instruction && <span className="dance-step-note">{telling.instruction}</span>}
+            {advice && <span className="dance-step-note">{advice}</span>}
+            <AnswerHint view={view} key={view.songIndex} />
+            {telling.note && canDance && !view.answerHint && (
+              <span className="step-note">{telling.note}</span>
+            )}
           </div>
         </div>
-        {telling.openingGuide && (
-          <div className="opening-drag-guide" aria-live="polite">
-            <small>Opening play</small>
-            <span>{telling.openingGuide}</span>
-          </div>
-        )}
         <div className="button-row wrap">
           {controls.kind === "return" ? (
             <>
@@ -760,12 +768,17 @@ function TurnActions({
                   <Fragment key="end">
                     <button
                       type="button"
-                      className="button gold"
+                      className={canDance || call?.price ? "button outline" : "button gold"}
                       onClick={() => dispatch(control.action)}
                     >
                       {control.label}
+                      {view.turn.cardsPlayed === 0 && !call && (
+                        <small aria-hidden="true" className="skip-label">
+                          Skip playing cards
+                        </small>
+                      )}
                     </button>
-                    {telling.picker && (
+                    {telling.picker && (view.table.position || !canDance) && (
                       <CallPickerTrigger
                         picker={telling.picker}
                         open={callSheetOpen}
@@ -832,10 +845,10 @@ function TurnActions({
     return (
       <div className="turn-actions">
         <div className="step-heading">
-          <span>3</span>
+          <Landing view={view} />
           <div>
             <small>Take a lesson</small>
-            <strong>Practice something new—or keep moving</strong>
+            <strong>Buy a lesson or save your money</strong>
             {made && <span className="call-made-note">{made}</span>}
             <span className="cleanup-note">Your whole remaining hand discards automatically.</span>
           </div>
@@ -926,7 +939,7 @@ function Hand({
           <strong>{visibleHand.length} cards</strong>
           {staged && <span>1 Position staged</span>}
           {acceptsDrop && (
-            <span className="hand-play-hint">Drag a highlighted card or click it to play</span>
+            <span className="hand-play-hint">Tap art for details · Signal to show one card</span>
           )}
         </div>
         <div>
@@ -984,6 +997,7 @@ function Hand({
             <DanceCard
               key={entry.instanceId}
               value={entry}
+              alternative={offer.drop.kind === "dispatch" && offer.drop.action.type === "ADJUST"}
               disabled={!isOwnTurn}
               actionLabel={offer.playLabel ?? undefined}
               unavailableReason={offer.sentence ?? undefined}
@@ -1416,7 +1430,15 @@ function PassScreen({
           {handoff.price && <b className="pass-call-price">{handoff.price}</b>}
         </section>
       ) : (
-        <p>When your partner has the screen, tap below.</p>
+        <p>
+          {view.status === "setup"
+            ? role === "lead"
+              ? "Check your opening hand, then hand the screen to the Follow."
+              : "Check your opening hand. The Lead will play the first turn."
+            : view.table.position
+              ? `Start from ${view.table.position.card.name}. Match it with a Move.`
+              : "Open the floor with a Position and a matching Move."}
+        </p>
       )}
       <button ref={readyButton} type="button" className="button gold" onClick={onReady}>
         I’m the {roleName(role)}
@@ -1783,6 +1805,7 @@ export function GameScreen() {
       (element) => element !== null && inViewport(element.getBoundingClientRect()),
     );
     if (!sourceCard || !target) {
+      setInspection(null);
       dispatch(action);
       return;
     }
@@ -2043,7 +2066,7 @@ export function GameScreen() {
               onClick={leaveGame}
               aria-label="Return home"
             >
-              CLAVE
+              Clave
             </button>
             {mode === "online" && onlineSeat ? (
               <>
@@ -2084,7 +2107,7 @@ export function GameScreen() {
                 </span>
               </>
             ) : (
-              <span className="mode-label">Pass & play</span>
+              <span className="mode-label">Pass & play · {roleName(view.viewerRole)}</span>
             )}
             <RulesButton compact />
             <span
@@ -2115,21 +2138,24 @@ export function GameScreen() {
             {turnAnnouncement(view)}
           </p>
           <Hud view={view} change={latestScoreChange} inert={overlayOpen} />
-          <div className="game-grid" inert={overlayOpen}>
+          <div className="game-grid" data-phase={view.phase} inert={overlayOpen}>
             <div className={`main-table ${step.call ? "with-call" : ""}`}>
               <SongMoment view={view} />
-              <PhraseHistory view={view} onInspect={inspectCard} />
-              <DanceTable
-                view={view}
-                onInspect={inspectCard}
-                stagedPosition={step.stagedPosition}
-                floorHint={step.floorHint}
-                acceptsDrop={step.acceptsDrop}
-                dragOver={floorDragOver}
-                onDragOverChange={setFloorDragOver}
-                onCardDrop={playToFloor}
-                onOpenDancerDemo={() => setDancerDemoOpen(true)}
-              />
+              {view.status === "setup" ? (
+                <DealGuide view={view} onWatch={() => setDancerDemoOpen(true)} />
+              ) : (
+                <DanceTable
+                  view={view}
+                  onInspect={inspectCard}
+                  stagedPosition={step.stagedPosition}
+                  floorHint={step.floorHint}
+                  acceptsDrop={step.acceptsDrop}
+                  dragOver={floorDragOver}
+                  onDragOverChange={setFloorDragOver}
+                  onCardDrop={playToFloor}
+                  onOpenDancerDemo={() => setDancerDemoOpen(true)}
+                />
+              )}
               {step.call && <CallBanner call={step.call} />}
               <TurnActions
                 view={view}
@@ -2198,6 +2224,8 @@ export function GameScreen() {
                     : null
                 }
               />
+              <PhraseGoals key={view.gameId} view={view} />
+              <PhraseHistory view={view} onInspect={inspectCard} />
               <GameLog view={view} />
             </aside>
           </div>

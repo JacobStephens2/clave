@@ -1,0 +1,1094 @@
+/* The live table grows with a wrapped call or a longer translation. Keep the
+   history and the market in their own column so neither can clip the hand. */
+.game {
+  background: radial-gradient(ellipse at 35% 25%, #0d3941, transparent 68%), var(--indigo-deep);
+  padding-bottom: 0;
+}
+.game-header {
+  min-height: 52px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--line);
+  box-shadow: none;
+}
+.mini-brand {
+  font: 800 29px/1 var(--display);
+  letter-spacing: -0.05em;
+}
+.game-header .rules-button,
+.song-audio-controls button {
+  border-radius: 24px;
+}
+.hud {
+  min-height: 62px;
+  padding-block: 6px;
+  border-bottom: 0;
+  box-shadow: none;
+  gap: clamp(28px, 5vw, 80px);
+}
+.hud-stat small {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+.hud-stat strong {
+  font: 700 26px/1.1 var(--display);
+}
+.hud-stat.connection > span {
+  justify-self: end;
+}
+.connection-meter {
+  margin: 20px 0 0 -5vw;
+}
+.connection-meter i {
+  width: 7px;
+  height: 6px;
+  border-radius: 4px;
+}
+.game-grid {
+  padding: 16px clamp(16px, 2vw, 32px);
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 26vw, 385px);
+  gap: 18px;
+}
+.main-table,
+.game-sidebar {
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+.main-table {
+  grid-template-rows: auto clamp(154px, calc(45svh - 184px), 360px) auto auto;
+}
+.game-sidebar {
+  max-height: calc(100svh - 148px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--teal) transparent;
+  overscroll-behavior: contain;
+}
+.game
+  :is(.market, .game-log, .phrase-history, .dance-table, .turn-actions, .song-card, .call-banner),
+.deal-guide,
+.goals {
+  border-radius: 14px;
+  box-shadow: none;
+  border: 1px solid var(--line);
+}
+.game .button,
+.practice .button,
+.watch-dancers,
+.call-option,
+.hand-heading .discard-pile-target {
+  border-radius: 9px;
+}
+.game .button {
+  box-shadow: none;
+  min-height: 40px;
+  padding: 7px 13px;
+  font-size: 13px;
+}
+.game .button.outline {
+  border: 1px solid #efdaa78c;
+}
+.game .button.danger-outline {
+  border: 1px solid #e78b7c59;
+  color: #ffab99;
+  font-size: 12px;
+}
+.game .button:hover {
+  filter: brightness(1.12);
+}
+.game .song-card {
+  min-height: 78px;
+  padding: 10px 16px;
+  grid-template-columns: 66px 1fr;
+  gap: 14px;
+  background: linear-gradient(115deg, #f8cd75, var(--gold) 76%, #f29b41);
+}
+.song-card:after,
+.dance-table:before {
+  display: none;
+}
+.song-card h3,
+.goals h2,
+.deal-guide h2,
+.setup-heading strong,
+.step-heading strong,
+.game .dance-card h4,
+.game-sidebar summary span,
+.game-log summary {
+  font-family: var(--display);
+  letter-spacing: -0.025em;
+  font-weight: 600;
+}
+.song-card p {
+  font-weight: 550;
+  font-size: 14px;
+  color: var(--ink);
+}
+.song-card > div:nth-child(2) {
+  padding-right: 208px;
+}
+.song-count {
+  background: var(--ink);
+  width: 62px;
+  height: 62px;
+  justify-items: center;
+  align-content: center;
+  border-radius: 50%;
+  border: 3px double var(--gold);
+  box-shadow: 0 0 0 3px var(--ink);
+}
+.song-count span,
+.song-count small {
+  color: var(--cream);
+  line-height: 1.1;
+}
+.song-count span {
+  font: 700 24px/1 var(--display);
+}
+.song-card .song-audio-controls {
+  top: 50%;
+  transform: translateY(-50%);
+}
+.deal-guide {
+  min-height: clamp(156px, calc(45svh - 184px), 360px);
+  position: relative;
+  display: flex;
+  background:
+    linear-gradient(100deg, #10343e 30%, #0c293694),
+    url(/art/home-hero-960.webp) center 40% / cover;
+  gap: 14px;
+  padding: clamp(15px, 2vw, 34px);
+  align-items: center;
+  overflow: hidden;
+  justify-content: space-between;
+}
+.deal-guide > div:first-child {
+  max-width: 540px;
+}
+.deal-guide small,
+.goals h3,
+.goals header small,
+.step-heading small,
+.setup-heading small,
+.hand-heading small {
+  font-size: 10px;
+  line-height: 1.25;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  font-weight: 850;
+}
+.deal-guide small {
+  color: var(--gold);
+}
+.deal-guide h2 {
+  font-size: clamp(24px, 2.5vw, 38px);
+  line-height: 1.12;
+  margin: 4px 0 8px;
+}
+.deal-guide p {
+  line-height: 1.4;
+  font-size: 14px;
+}
+.deal-guide .watch-dancers {
+  margin-top: 10px;
+}
+.deal-example {
+  display: flex;
+  align-items: center;
+  height: clamp(125px, calc(45svh - 238px), 305px);
+  justify-content: center;
+  min-width: 30%;
+}
+.deal-example img {
+  height: 98%;
+  max-width: 52%;
+  object-fit: cover;
+  aspect-ratio: 2/3;
+  transform: rotate(-9deg);
+  border: 3px solid var(--cream);
+  border-radius: 8px;
+  box-shadow: 0 5px 12px #0005;
+}
+.deal-example img + img {
+  transform: rotate(8deg);
+  margin-left: -12%;
+}
+.game .dance-table {
+  padding: 12px 16px;
+  min-height: 0;
+  background:
+    linear-gradient(#09232cce, #082331e3),
+    url(/art/home-hero-960.webp) center 37% / cover;
+  overflow: hidden;
+}
+.game .dance-table.drag-over {
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 3px var(--gold);
+}
+.watch-dancers {
+  background: #0c2833ad;
+  border: 1px solid #8bd4cc9c;
+  color: #9cece8;
+  box-shadow: none;
+  font-weight: 800;
+  font-size: 10px;
+  min-height: 30px;
+}
+.table-heading {
+  font-size: 10px;
+  font-weight: 800;
+}
+.table-heading small {
+  font-size: 9px;
+}
+.table-cards {
+  margin: 5px auto 0;
+  max-width: 890px;
+}
+.table-slot > span {
+  font-weight: 850;
+  font-size: 10px;
+  margin-bottom: 4px;
+  color: var(--cream);
+}
+.table-slot .empty-slot,
+.table-slot .dance-card.full-artwork {
+  width: 100%;
+  aspect-ratio: auto;
+  border-radius: 10px;
+}
+.table-slot .empty-slot {
+  border: 1px dashed #efd99f73;
+  color: #ecd6a77a;
+}
+.table-slot .dance-card.full-artwork {
+  background: #081b25c2;
+  animation: deal-in 0.24s ease-out;
+}
+.table-slot .dance-card.full-artwork .card-topline {
+  display: none;
+}
+.table-slot .dance-card.full-artwork h4 {
+  top: 0;
+  left: 39%;
+  display: flex;
+  align-items: center;
+  font-size: clamp(14px, 1.25vw, 20px);
+  padding: 4px 7px;
+  background: none;
+}
+.table-slot .dance-card.full-artwork .card-art {
+  width: 39%;
+  height: 100%;
+  top: 0;
+  left: 0;
+}
+.table-slot .dance-card.full-artwork .card-art:after {
+  display: none;
+}
+.table-slot.staged-slot .staged-note {
+  bottom: 3px;
+  background: transparent;
+  padding: 0;
+  left: 39%;
+  color: var(--gold);
+}
+.turn-actions {
+  background: #103442;
+  min-height: 84px;
+  padding: 13px 16px;
+  gap: 14px;
+}
+.step-heading {
+  flex: 1 1 44%;
+  min-width: 255px;
+}
+.step-heading strong,
+.setup-heading strong {
+  font-size: 21px;
+}
+.step-heading .dance-step-note,
+.turn-actions p,
+.cleanup-note,
+.step-heading .step-note,
+.call-made-note {
+  display: block;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #e1e3d8;
+}
+.step-heading .step-note {
+  color: var(--gold);
+  font-size: 11px;
+}
+.turn-actions .button-row {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.landing {
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  line-height: 1.25;
+  font-size: 12px;
+  color: var(--cream);
+  border-right: 1px solid var(--line);
+  padding-right: 12px;
+  animation: deal-in 0.3s ease-out;
+}
+.landing b {
+  font: 650 17px var(--display);
+  color: var(--gold);
+}
+.landing[data-rung="perfect"] b {
+  color: var(--turquoise-bright);
+}
+.landing[data-rung="break"] b,
+.landing[data-rung="awkward"] b {
+  color: #ffa899;
+}
+.hand-zone {
+  border: none;
+  padding: 0;
+}
+.hand-heading {
+  align-items: center;
+  margin: 0 0 4px;
+}
+.hand-heading .hand-play-hint {
+  display: inline;
+  text-transform: none;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.hand-heading .discard-pile-target,
+.hand-heading span {
+  font-size: 10px;
+}
+.hand-scroll {
+  padding: 7px 4px 10px;
+  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.hand-scroll .dance-card {
+  min-height: 0;
+  min-width: 0;
+  padding: 9px 9px 9px 12px;
+  border-radius: 12px;
+  box-shadow: 0 5px 6px #0004;
+}
+.hand-scroll .dance-card.playable:not([data-alternative]) {
+  box-shadow:
+    0 0 0 3px var(--gold),
+    0 6px 16px #0005;
+}
+.hand-scroll .dance-card[data-alternative] {
+  transform: none;
+}
+.hand-scroll .dance-card:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 1px;
+}
+.hand-scroll .dance-card .card-topline {
+  font-size: 9px;
+  opacity: 0.86;
+  letter-spacing: 0.05em;
+}
+.hand-scroll .card-style-top small {
+  font-size: 8px;
+}
+.hand-scroll .card-art {
+  margin: 6px 0 8px;
+  height: clamp(82px, calc(32svh - 153px), 194px);
+  flex-basis: auto;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 6px;
+}
+.hand-scroll .card-unavailable-reason {
+  inset: auto 0 0;
+  background: #081b25df;
+  color: #ffeccb;
+  font-size: 10px;
+  font-weight: 550;
+  letter-spacing: 0;
+  text-transform: none;
+  min-height: 20px;
+}
+.hand-scroll .dance-card h4 {
+  font-size: clamp(15px, 1.25vw, 20px);
+  margin: 0 0 3px;
+}
+.hand-scroll .dance-card p {
+  font-size: 12px;
+  opacity: 0.85;
+}
+.hand-scroll .card-actions {
+  display: flex;
+  gap: 5px;
+  padding-top: 8px;
+}
+.hand-scroll .card-actions button {
+  flex: 1;
+  border-radius: 7px;
+  font-size: 12px;
+  line-height: 1.1;
+  min-height: 36px;
+}
+.hand-scroll .card-actions button:not(.signal-button) {
+  background: var(--gold);
+  border-color: #bb7d15;
+  color: var(--ink);
+  flex: 2;
+}
+.hand-scroll .dance-card[data-alternative] button:not(.signal-button) {
+  background: var(--indigo);
+  border-color: var(--ink);
+  color: var(--cream);
+}
+.hand-scroll .card-actions .signal-button {
+  background: transparent;
+  color: inherit;
+  border-color: currentColor;
+  font-size: 11px;
+}
+.hand-scroll .card-actions button:hover {
+  background: var(--wine);
+  color: white;
+}
+.goals {
+  background: linear-gradient(145deg, #154552, #0b2a35);
+  padding: 18px;
+}
+.goals header,
+.goals h3,
+.goals li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.goals header small {
+  color: var(--turquoise-bright);
+}
+.goals h2 {
+  font-size: 27px;
+  line-height: 1.1;
+}
+.goals .record {
+  width: 52px;
+}
+.goals progress {
+  display: block;
+  margin: 16px 0 5px;
+  width: 100%;
+  height: 7px;
+  appearance: none;
+  border: 0;
+}
+.goals progress::-webkit-progress-bar {
+  background: #041a22;
+  border-radius: 6px;
+}
+.goals progress::-webkit-progress-value {
+  background: var(--gold);
+  border-radius: 6px;
+  transition: width 0.35s;
+}
+.goals p {
+  font-size: 13px;
+}
+.goals h3,
+.goals li {
+  justify-content: space-between;
+}
+.goals h3 {
+  color: var(--gold);
+  margin-top: 18px;
+}
+.goals li {
+  padding: 9px 0;
+  border-bottom: 1px solid #f4e2ba22;
+  font-size: 14px;
+}
+.goals li:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.goals li b {
+  white-space: nowrap;
+  color: var(--gold);
+}
+.goals li small {
+  display: block;
+  color: #c0cfc9;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.goals li.earned b {
+  color: var(--turquoise-bright);
+}
+.goals li.missed {
+  opacity: 0.7;
+}
+.game-sidebar .phrase-history,
+.game-sidebar .market,
+.game-sidebar .game-log {
+  min-height: auto;
+  overflow: clip;
+}
+.game-sidebar .phrase-history-track {
+  min-width: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 9px;
+}
+.game-sidebar .phrase-history-key,
+.game-sidebar .phrase-history-track:before,
+.game-sidebar .combo-footer p {
+  display: none;
+}
+.game-sidebar .phrase-combo {
+  border-radius: 6px;
+}
+.game-sidebar .phrase-history-heading {
+  gap: 7px;
+}
+.game-sidebar .phrase-history-heading strong {
+  font-size: 15px;
+}
+.game-sidebar .phrase-history-heading small,
+.game-sidebar .phrase-tabs button,
+.game-sidebar .phrase-live-label {
+  font-size: 9px;
+}
+.game-sidebar summary {
+  background: #103442;
+}
+.game-sidebar summary:after {
+  content: "+";
+  color: var(--gold);
+  font-size: 20px;
+}
+.game-sidebar details[open] summary:after {
+  content: "−";
+}
+.game-sidebar summary small {
+  font-size: 11px;
+}
+.market-row .dance-card {
+  border-radius: 8px;
+}
+.market-row .dance-card h4 {
+  font-size: 12px;
+}
+.pass-screen {
+  align-content: safe center;
+  overflow: auto;
+  background:
+    linear-gradient(#051721df, #061721f5),
+    url(/art/home-hero-960.webp) center 33% / cover;
+}
+.pass-orbit {
+  background: repeating-radial-gradient(circle, #04151c 0 3px, #3c4c48 4px 5px);
+  height: 82px;
+  width: 82px;
+  margin-bottom: 16px;
+}
+.pass-orbit span {
+  font: 700 32px var(--display);
+  background: var(--gold);
+  color: var(--ink);
+  border-radius: 50%;
+  width: 48px;
+  line-height: 48px;
+}
+.pass-screen h2,
+.pass-screen h2 em {
+  font-family: var(--display);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+}
+.pass-screen h2 em {
+  color: var(--gold);
+}
+.pass-screen p {
+  color: var(--cream);
+}
+.pass-screen .button {
+  border-radius: 10px;
+}
+.step-heading .landing {
+  display: grid;
+  gap: 5px;
+  flex: 0 0 138px;
+}
+.game-grid[data-phase="lesson"] .step-heading {
+  flex-wrap: wrap;
+  flex: 1 1 60%;
+}
+.game-grid[data-phase="lesson"] .step-heading > div:not(.landing) {
+  flex: 1 1 165px;
+}
+.hand-scroll .card-art img {
+  object-position: center 12%;
+}
+.hand-scroll .dance-card.inspectable:hover:not(.playable) {
+  box-shadow: 0 0 0 2px #fff6;
+}
+.hud .connection-meter {
+  margin-left: calc(10px - clamp(28px, 5vw, 80px));
+}
+.game .song-card:not(.waiting) > div:nth-child(2) {
+  padding-left: 0;
+}
+.song-card.waiting > div:first-child {
+  padding-right: 206px;
+}
+.game .call-banner {
+  padding: 8px 12px;
+  gap: 8px;
+}
+.game .call-banner-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  flex: 1;
+}
+.game .call-banner-ask small {
+  display: none;
+}
+.game .call-banner-ask p,
+.game .call-price,
+.game .call-reward {
+  font-size: 12px;
+}
+@media (min-width: 1001px) and (max-height: 900px) {
+  .game-grid {
+    padding-block: 10px;
+  }
+  .main-table,
+  .game-sidebar {
+    gap: 9px;
+  }
+  .main-table {
+    grid-template-rows: auto clamp(140px, calc(50svh - 235px), 210px) auto auto;
+  }
+  .main-table.with-call {
+    grid-template-rows: auto 138px auto auto auto;
+  }
+  .turn-actions {
+    padding: 10px 14px;
+  }
+  .hand-scroll .card-art {
+    height: clamp(72px, calc(30svh - 150px), 120px);
+  }
+  .game .dance-table {
+    padding-block: 8px;
+  }
+  .deal-guide {
+    padding-block: 9px;
+  }
+  .deal-guide h2 {
+    font-size: 26px;
+  }
+  .deal-guide .watch-dancers {
+    margin-top: 5px;
+  }
+  .goals {
+    padding: 14px;
+  }
+  .goals li {
+    padding: 6px 0;
+  }
+  .goals h3 {
+    margin-top: 10px;
+  }
+  .game-sidebar {
+    max-height: calc(100svh - 138px);
+  }
+}
+@media (max-width: 1000px) {
+  .game-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .game-sidebar {
+    max-height: none;
+    overflow: visible;
+  }
+  .game-sidebar .market {
+    grid-column: 1/-1;
+  }
+  .main-table {
+    grid-template-rows: auto minmax(175px, auto) auto auto;
+  }
+  .connection-meter {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  .game-header {
+    min-height: 44px;
+    padding: 4px 12px;
+    gap: 8px;
+  }
+  .mini-brand {
+    font-size: 24px;
+  }
+  .game .mode-label {
+    font-size: 9px;
+  }
+  .hud {
+    gap: 6px;
+    min-height: 52px;
+    padding: 6px 12px;
+  }
+  .hud-stat small {
+    font-size: 8px;
+    letter-spacing: 0.04em;
+  }
+  .hud-stat strong {
+    font-size: 20px;
+  }
+  .hud-stat.afinque strong {
+    font-size: 16px;
+  }
+  .hud-stat.afinque .afinque-next {
+    font-size: 8px;
+  }
+  .game-grid {
+    padding: 9px;
+    gap: 12px;
+  }
+  .main-table,
+  .main-table.with-call {
+    gap: 8px;
+    grid-template-rows: auto auto auto auto;
+  }
+  .game .song-card {
+    grid-template-columns: 44px 1fr;
+    gap: 12px;
+    min-height: 76px;
+    padding: 8px 11px;
+  }
+  .game .song-card:not(.waiting) > div:nth-child(2),
+  .song-card.waiting > div:first-child {
+    padding-right: 78px;
+  }
+  .song-count {
+    width: 42px;
+    height: 42px;
+  }
+  .song-count span {
+    font-size: 18px;
+  }
+  .song-count small {
+    font-size: 6px;
+  }
+  .song-card .song-audio-controls {
+    padding: 0;
+    right: 7px;
+    gap: 3px;
+  }
+  .song-card .song-audio-controls .compact {
+    min-height: 35px;
+    width: 35px;
+  }
+  .song-card p {
+    font-size: 12px;
+  }
+  .song-card h3 {
+    font-size: 18px;
+  }
+  .deal-guide {
+    padding: 13px;
+  }
+  .deal-guide p {
+    font-size: 13px;
+  }
+  .deal-example {
+    height: 95px;
+  }
+  .deal-guide h2 {
+    font-size: 22px;
+  }
+  .game .dance-table {
+    padding: 7px 9px;
+    min-height: 127px;
+  }
+  .table-heading {
+    font-size: 9px;
+  }
+  .table-heading .just-played-card {
+    display: none;
+  }
+  .table-heading .watch-dancers {
+    font-size: 9px;
+    min-height: 28px;
+  }
+  .table-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    height: 85px;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .table-slot > span {
+    font-size: 8px;
+  }
+  .table-slot .dance-card.full-artwork .card-art {
+    width: 100%;
+  }
+  .table-slot .dance-card.full-artwork .card-art img {
+    object-fit: cover;
+    object-position: 50% 20%;
+  }
+  .table-slot .dance-card.full-artwork h4 {
+    left: 0;
+    top: auto;
+    bottom: 0;
+    padding: 3px 4px 4px;
+    font-size: 12px;
+    line-height: 1.08;
+    background: #061820e3;
+  }
+  .table-slot.staged-slot .staged-note {
+    display: none;
+  }
+  .game .turn-actions {
+    padding: 11px;
+    min-height: 0;
+    gap: 8px;
+  }
+  .turn-actions .step-heading {
+    min-width: 0;
+    flex: auto;
+    gap: 6px;
+  }
+  .step-heading > div {
+    gap: 2px;
+  }
+  .step-heading small,
+  .setup-heading small {
+    font-size: 9px;
+  }
+  .step-heading strong,
+  .setup-heading strong {
+    font-size: 19px;
+  }
+  .step-heading .dance-step-note,
+  .turn-actions p,
+  .cleanup-note,
+  .call-made-note {
+    font-size: 12px;
+  }
+  .game-grid[data-phase="lesson"] .step-heading {
+    display: grid;
+    gap: 7px;
+  }
+  .step-heading .landing {
+    display: flex;
+    align-items: center;
+    border-right: none;
+    padding: 0;
+    gap: 10px;
+    justify-content: space-between;
+  }
+  .landing b {
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+  .landing span {
+    font-size: 11px;
+  }
+  .turn-actions .button-row .button,
+  .turn-actions .call-picker {
+    min-width: 112px;
+  }
+  .turn-actions .button-row .button {
+    font-size: 12px;
+    line-height: 1.18;
+    min-height: 40px;
+    padding: 6px;
+  }
+  .game .call-banner-ask {
+    flex-basis: 100%;
+  }
+  .game .call-banner-ask p,
+  .game .call-price,
+  .game .call-reward {
+    font-size: 11px;
+  }
+  .hand-heading .hand-play-hint {
+    display: none;
+  }
+  .hand-heading > div {
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .hand-heading small,
+  .hand-heading .discard-pile-target,
+  .hand-heading span {
+    font-size: 9px;
+  }
+  .hand-heading strong {
+    font-size: 13px;
+  }
+  .hand-heading > div:last-child {
+    flex-shrink: 0;
+  }
+  .hand-scroll {
+    margin: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 10px;
+  }
+  .hand-scroll .dance-card {
+    padding: 6px 6px 6px 9px;
+    min-height: 126px;
+  }
+  .hand-scroll .dance-card:before {
+    width: 4px;
+  }
+  .hand-scroll .dance-card .card-topline {
+    font-size: 8px;
+  }
+  .hand-scroll .card-art {
+    height: clamp(58px, 8svh, 89px);
+    margin: 5px 0;
+  }
+  .hand-scroll .dance-card h4 {
+    font-size: 15px;
+  }
+  .hand-scroll .dance-card p {
+    font-size: 11px;
+  }
+  .hand-scroll .card-actions {
+    padding-top: 5px;
+  }
+  .hand-scroll .card-actions button {
+    font-size: 11px;
+    padding: 3px;
+  }
+  .hand-scroll .card-actions .signal-button {
+    font-size: 10px;
+  }
+  .game-sidebar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .game .market-row {
+    max-height: none;
+  }
+  .game .market-row .card-actions button {
+    min-height: 36px;
+  }
+}
+@media (max-width: 365px) {
+  .hud {
+    padding-inline: 6px;
+  }
+  .hud-stat small {
+    font-size: 7px;
+  }
+  .afinque-pips {
+    display: none;
+  }
+  .deal-example {
+    display: none;
+  }
+  .turn-actions .button-row .button {
+    min-width: 106px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .table-slot .dance-card.full-artwork,
+  .rehearsal-art img,
+  .landing {
+    animation: none;
+  }
+  .goals progress::-webkit-progress-value {
+    transition: none;
+  }
+}
+.game .song-card.waiting > .song-audio-controls {
+  padding: 0;
+}
+@media (max-width: 740px) {
+  .hand-scroll .dance-card.playable:not([data-alternative]) {
+    order: -1;
+  }
+}
+.answer-hint summary {
+  cursor: pointer;
+  color: var(--gold);
+  font-size: 14px;
+  font-weight: 750;
+  padding-block: 3px;
+}
+.answer-hint p {
+  font-weight: 550;
+}
+@media (max-width: 740px) {
+  .app-shell:has(.home) + .music-player-drawer {
+    top: 68px;
+    bottom: auto;
+    max-height: 55svh;
+    overflow: auto;
+  }
+}
+.skip-label {
+  display: block;
+  opacity: 0.78;
+  font-weight: 500;
+  font-size: 10px;
+}
+.game .turn-actions .button:has(.skip-label) {
+  display: grid;
+  place-content: center;
+  line-height: 1.18;
+}
+.game .turn-actions .button:has(.skip-label) + .button {
+  align-self: stretch;
+}
+.game-grid[data-phase="mulligan"] .main-table {
+  grid-template-rows: auto auto auto auto;
+}
+.goals .score-record,
+.song-recap .score-record {
+  font-size: 13px;
+  color: var(--gold);
+  margin-top: 7px;
+  font-weight: 750;
+}
+.song-recap[data-outcome="completed"] .final-score {
+  background: repeating-radial-gradient(circle, #091d28 0 4px, #19333d 5px 6px);
+  border: 4px double var(--gold);
+  transform: rotate(-6deg);
+}
+.song-recap[data-outcome="completed"] .final-score span {
+  font-family: var(--display);
+  font-weight: 750;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .song-recap[data-outcome="completed"] .final-score {
+    animation: record-spin 700ms cubic-bezier(0.2, 0.95, 0.26, 1.24);
+  }
+  .landing[data-rung="perfect"] b,
+  .goals li.earned b {
+    animation: celebrate 500ms ease-out;
+  }
+}
+@keyframes record-spin {
+  from {
+    transform: rotate(-100deg) scale(0.5);
+    opacity: 0;
+  }
+}
+@keyframes celebrate {
+  0% {
+    scale: 0.92;
+  }
+  42% {
+    scale: 1.1;
+    text-shadow: 0 0 18px var(--turquoise);
+  }
+}

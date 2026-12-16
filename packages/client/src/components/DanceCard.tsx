@@ -66,6 +66,7 @@ export function DanceCard({
   fullArtwork = false,
   detailed = false,
   disabled = false,
+  alternative = false,
   actionLabel,
   unavailableReason,
   onAction,
@@ -82,6 +83,7 @@ export function DanceCard({
   /** The enlarged card: full requirement text plus how the card plays. */
   detailed?: boolean;
   disabled?: boolean;
+  alternative?: boolean;
   actionLabel?: string | undefined;
   unavailableReason?: string | undefined;
   onAction?: React.MouseEventHandler<HTMLButtonElement> | undefined;
@@ -101,6 +103,7 @@ export function DanceCard({
   return (
     <article
       className={`dance-card ${card.type} tier-${card.tier.toLowerCase()} ${compact ? "compact" : ""} ${fullArtwork ? "full-artwork" : ""} ${detailed ? "detailed" : ""} ${disabled ? "disabled" : ""} ${onInspect ? "inspectable" : ""} ${draggable ? "playable" : ""} ${dragging ? "dragging" : ""}`}
+      data-alternative={alternative || undefined}
       data-card-instance-id={"card" in value ? value.instanceId : undefined}
       tabIndex={onInspect ? 0 : undefined}
       aria-label={

@@ -345,6 +345,12 @@ test("plays a complete sixteen-count hot-seat game", async ({ page }) => {
   await expect(ladder.locator('[aria-current="true"]')).toContainText(rating);
   await expect(ladder.getByText(/more points? reaches/)).toBeVisible();
   await expect(page.getByRole("region", { name: /Phrase choreography/ })).toBeVisible();
+  const score = await page.locator(".final-score span").innerText();
+  await page.getByRole("button", { name: "Dance again" }).click();
+  await acceptPass(page, "Lead");
+  await expect(page.locator(".goals .score-record")).toContainText(
+    `Best on this device · ${score}`,
+  );
 });
 
 test("keeps result-screen card details modal and returns focus to the choreography", async ({
@@ -489,7 +495,9 @@ test("lets the Lead choose the first Position before its matching Move", async (
   await move.dragTo(floor);
 
   await expect(moveSlot).toContainText(moveName);
-  await expect(page.getByText("Move played — add a Position", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Move played — change Position or finish", { exact: true }),
+  ).toBeVisible();
   await expect(floor.getByText(`Just played: ${moveName}`, { exact: true })).toBeVisible();
   await expect(
     floor.getByText("Now drag a highlighted Position here", { exact: true }),
@@ -820,7 +828,7 @@ test("animates a lesson into an inspectable discard pile", async ({ page }, test
   const lessonHeading = page.locator(".step-heading").filter({ hasText: "Take a lesson" });
   const lessonEyebrowBox = await lessonHeading.getByText("Take a lesson").boundingBox();
   const lessonMessageBox = await lessonHeading
-    .getByText("Practice something new—or keep moving")
+    .getByText("Buy a lesson or save your money")
     .boundingBox();
   expect(lessonEyebrowBox).not.toBeNull();
   expect(lessonMessageBox).not.toBeNull();
@@ -925,11 +933,10 @@ test("keeps a readable hand in a 13-inch laptop viewport and enlarges cards", as
   const cardNameBox = await firstCard.locator("h4").boundingBox();
   expect(cardBox).not.toBeNull();
   expect(cardNameBox).not.toBeNull();
-  // The call control joined the dance row, which starts the hand rail half a pixel lower.
-  // What this guards is how much of the card the player can read, not where it begins.
+  // All four cards now fit, including the bottom edge where the play buttons live.
   expect(1139 - cardBox!.y).toBeGreaterThan(230);
   expect(cardNameBox!.y + cardNameBox!.height).toBeLessThanOrEqual(1139);
-  expect(cardBox!.y + cardBox!.height).toBeGreaterThan(1139 + 32);
+  expect(cardBox!.y + cardBox!.height).toBeLessThanOrEqual(1139);
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(1139);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   const songTop = async () => (await page.locator(".song-card").boundingBox())!.y;

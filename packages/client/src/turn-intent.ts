@@ -98,6 +98,8 @@ export interface CallOffer {
 
 /** The "Make a call" disclosure: its options, or the one line that says why there are none. */
 export interface CallPicker {
+  readonly connection: number;
+  readonly missCost: number | undefined;
   readonly label: string;
   readonly options: readonly CallOffer[];
   readonly outcome:
@@ -500,9 +502,11 @@ function headingFor(view: PlayerSnapshot, moment: Exclude<StepMoment, "not-step"
         ? "Adjust the hold\u2014or dance the basic"
         : "Take the hold\u2014or dance the basic";
     case "move":
-      return "Play a Move first";
+      return view.legalActions.some((a) => a.type === "PLAY_MOVE")
+        ? "Play a Move first"
+        : "No matching Move";
     case "transition":
-      return "Move played \u2014 add a Position";
+      return "Move played — change Position or finish";
     case "flourish":
       return "Add a Flourish\u2014or finish";
     case "finish":
@@ -554,16 +558,19 @@ function instructionFor(view: PlayerSnapshot, moment: StepMoment): string | null
           outs.length > 0 ? ` ${alternatives(outs)} below.` : " Finish the 8-count below."
         }`;
   }
-  if (view.turn.moveCardId === null) return null;
+  if (view.turn.moveCardId === null)
+    return moment === "finish"
+      ? "No pair to open with. Dance the basic to keep your Connection and draw a fresh hand."
+      : null;
   switch (afterMove(view)) {
     case "both":
-      return "Your Move is on the floor. Add a highlighted Position or Flourish, or finish.";
+      return "Change the Position for your partner before adding a Flourish. Both are optional.";
     case "transition":
-      return "Your Move is on the floor. Add a highlighted Position, or finish the 8-count.";
+      return "A transition sets the Position your partner starts from. Finish now to leave it as it is.";
     case "flourish":
-      return "Your Move is on the floor. Add a highlighted Flourish, or finish the 8-count.";
+      return "A Flourish matches the Position your Move started from, even after a transition.";
     case "neither":
-      return "Your Move is on the floor. Finish the 8-count when you\u2019re ready.";
+      return "Finish to collect your rewards.";
   }
 }
 
@@ -575,14 +582,17 @@ function noteFor(view: PlayerSnapshot): string | null {
 }
 
 function openingGuide(view: PlayerSnapshot, stagedCard: CardView | null): string | null {
-  if (openingActions(view).length === 0) return null;
-  if (stagedCard?.card.type === "position") {
-    const hold = holdActionFor(view, stagedCard.instanceId)
-      ? " Or take the hold with it alone — that gives up the song bonus."
-      : "";
-    return `${stagedCard.card.name} is staged. Play a highlighted matching Move next.${hold}`;
-  }
-  return "Stage any highlighted Position from your hand, then add a Move that dances from it.";
+  const opening = openingActions(view).find(
+    (action) => !stagedCard || action.positionInstanceId === stagedCard.instanceId,
+  );
+  if (!opening) return null;
+  const hand = view.self.hand;
+  const position = hand.find((entry) => entry.instanceId === opening.positionInstanceId)?.card;
+  const move = hand.find((entry) => entry.instanceId === opening.moveInstanceId)?.card;
+  if (!position || move?.type !== "move") return null;
+  return stagedCard
+    ? `${position.name} is staged. Play ${move.name} for +${move.style} Style.`
+    : `Try ${position.name} → ${move.name} for +${move.style} Style.`;
 }
 
 const COVER_NOTE = "Keeps your Connection and the clean phrase. The afinque chain starts over.";
@@ -728,6 +738,8 @@ function callPicker(view: PlayerSnapshot): CallPicker | null {
   if (options.length === 0 && closed === null) return null;
   const given = bonusWords(view.turn.songBonus);
   return {
+    connection: view.shared.connection,
+    missCost: view.rules.call?.missConnectionCost,
     label: closed ? closed.label : "Make a call",
     options,
     outcome,

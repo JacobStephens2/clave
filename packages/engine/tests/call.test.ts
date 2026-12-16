@@ -462,6 +462,23 @@ describe("afinque · rulebook §7.2", () => {
 });
 
 describe("what the snapshot publishes about the call", () => {
+  it("shows only the answerer a playable path, including a hold or Flourish", () => {
+    const standing = callStands("call_005");
+    setHand(standing, "follow", ["pos_002", "mov_013"]);
+    const ids = standing.players.follow.hand.map((card) => card.instanceId);
+    const before = structuredClone(standing);
+    expect(snapshotFor(standing, "follow", content).answerHint).toEqual(ids);
+    expect(snapshotFor(standing, "lead", content)).not.toHaveProperty("answerHint");
+    expect(standing).toEqual(before);
+    const style = callStands("call_006");
+    setHand(style, "follow", ["mov_002", "flo_001"]);
+    expect(snapshotFor(style, "follow", content).answerHint).toEqual(
+      style.players.follow.hand.map((c) => c.instanceId),
+    );
+    setHand(style, "follow", ["mov_002"]);
+    expect(snapshotFor(style, "follow", content).answerHint).toEqual([]);
+  });
+
   it("publishes the standing call with the active player's progress towards it", () => {
     const standing = callStands("call_005");
     const quiet = snapshotFor(standing, "follow", content);

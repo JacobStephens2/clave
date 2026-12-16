@@ -8,6 +8,7 @@ export {
   callMet,
   createGame,
   legalActions,
+  moveMatches,
   refusalCode,
   replayActions,
   replayFrom,

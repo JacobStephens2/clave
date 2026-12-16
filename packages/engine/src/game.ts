@@ -411,11 +411,11 @@ function canMulligan(player: PlayerState, contentSet: ContentSet): boolean {
   );
   return !positions.some((position) => {
     const positionName = positionFor(contentSet, position);
-    return moves.some((move) => moveFor(contentSet, move).positions.includes(positionName));
+    return moves.some((move) => moveMatches(moveFor(contentSet, move), positionName));
   });
 }
 
-function moveMatches(move: MoveCard, position: Position): boolean {
+export function moveMatches(move: MoveCard, position: Position): boolean {
   return move.positions.includes(position);
 }
 

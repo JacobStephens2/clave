@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { bestScore, rememberScore } from "../best-score.js";
 import type { PlayerSnapshot } from "@clave/engine";
 import { readSongRecap, type CallTally, type RungTally } from "../recap.js";
 import { comboSummary } from "./PhraseHistory.js";
@@ -32,6 +34,23 @@ function callChips(calls: CallTally) {
     { label: "covered", value: calls.covered },
     { label: "dropped", value: calls.dropped },
   ];
+}
+
+function ScoreRecord({ score, contentHash }: { score: number; contentHash: string }) {
+  const [previous] = useState(() => bestScore(contentHash));
+  useEffect(() => {
+    rememberScore(contentHash, score);
+  }, [contentHash, score]);
+  if (previous === null) return null;
+  return (
+    <p className="score-record">
+      {score > previous
+        ? `✦ New best on this device · +${score - previous} points`
+        : score === previous
+          ? "✦ Best on this device"
+          : `Best on this device · ${previous}`}
+    </p>
+  );
 }
 
 /** The end of the song: what the couple danced, what it paid, and a painting of the moment. */
@@ -80,6 +99,13 @@ export function SongRecap({ view }: { view: PlayerSnapshot }) {
                 </div>
               ))}
             </dl>
+            {view.status === "completed" && view.finalScore !== null && (
+              <ScoreRecord
+                key={view.gameId}
+                contentHash={view.contentHash}
+                score={view.finalScore}
+              />
+            )}
             {recap.rating?.place && <p className="song-recap-place">{recap.rating.place}</p>}
           </div>
         </div>

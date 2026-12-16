@@ -20,6 +20,15 @@ adjudicated build plan is [`docs/plans/clave-plan.md`](docs/plans/clave-plan.md)
 
 ## Features
 
+- **First dance** lets you try both roles without a partner. Match a Position to a
+  Move, choose between the song and a call, then play the Follow. Replay the same
+  deal to compare endings. The rehearsal leaves saved games and rooms untouched.
+  See [the deal and teaching notes](research/teaching-the-first-exchange.md).
+- **Shared goals** show progress toward the next rating and the four phrase bonuses.
+  A completed song sets a score to beat in this browser for the same content.
+  During a call, **How can I answer?** shows one legal sequence to the answering
+  player alone, if there is one.
+
 - **Two ways to play:** hot-seat pass-and-play on one device, or a two-device room
   joined by a shared room code. Hot-seat games are saved in the browser after
   every accepted action; online rooms are saved transactionally in SQLite, and a

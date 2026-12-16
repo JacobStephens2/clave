@@ -99,6 +99,8 @@ test("calls, hands over, answers, and pays the call out", async ({ page }, testI
 
   const sheet = page.getByRole("dialog", { name: "Make a call" });
   await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText(`A dropped call costs ${calls.missConnectionCost} Connection`);
+  await expect(sheet.locator(".call-sheet-heading small")).toHaveText(/Connection · \d+/);
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
   await expect(sheet.locator(".call-sheet-trade")).toHaveText(
     `A call gives up the song’s ${songPays}.`,
@@ -126,6 +128,12 @@ test("calls, hands over, answers, and pays the call out", async ({ page }, testI
   await expect(banner).toContainText(`Lead calls ${favoured!.name}`);
   await expect(banner).toContainText(`Lead asks: ${favoured!.ask}.`);
   await expect(banner.getByRole("status")).toHaveText("○ Not answered yet");
+  await page.getByText("How can I answer?").click();
+  const suggestion = await page
+    .locator(".hand-scroll .dance-card.move.playable h4")
+    .first()
+    .innerText();
+  await expect(page.locator(".answer-hint p")).toContainText(suggestion);
 
   await playCard(
     page,

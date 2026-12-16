@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { content } from "@clave/content";
+import { FirstDance } from "./FirstDance.js";
 import type { Role } from "@clave/engine";
 import { useAppStore } from "../store.js";
 import { MusicButton } from "./MusicPlayer.js";
-import { CALL_SECTION, RulesButton, useRules } from "./RulesDialog.js";
+import { RulesButton } from "./RulesDialog.js";
 import { SoundEffectsButton } from "./SoundEffects.js";
 
 function RoleChoice({
@@ -52,7 +52,12 @@ export function HomeScreen() {
   const [joinCode, setJoinCode] = useState("");
   const [showNetwork, setShowNetwork] = useState(false);
   const joinButton = useRef<HTMLButtonElement>(null);
-  const { openRules } = useRules();
+  const [learning, setLearning] = useState(false);
+  const practiceButton = useRef<HTMLButtonElement>(null);
+  const roomForm = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (showNetwork && !learning) roomForm.current?.scrollIntoView({ block: "nearest" });
+  }, [showNetwork, learning]);
   const {
     hasHotseatResume,
     hasOnlineResume,
@@ -81,167 +86,180 @@ export function HomeScreen() {
       .catch(() => undefined);
   }, []);
 
+  if (learning)
+    return (
+      <FirstDance
+        onExit={() => {
+          setLearning(false);
+          requestAnimationFrame(() => practiceButton.current?.focus());
+        }}
+      />
+    );
   return (
     <main className="home">
-      <header className="brand-lockup" aria-label="Clave">
-        <span className="brand-eyebrow">A partner dance game</span>
-        <h1>CLAVE</h1>
-        <p>Dance the song together.</p>
+      <header className="cover-toolbar">
+        <span className="cover-label">
+          <i className="record" aria-hidden="true" />A partner dance game
+        </span>
+        <div className="home-audio-controls" role="group" aria-label="Audio controls">
+          <MusicButton />
+          <SoundEffectsButton />
+        </div>
         <RulesButton />
       </header>
-
-      <section className="home-intro">
+      <div className="cover">
         <figure className="home-hero">
-          {/*
-           * The phone clause is capped so a 3x screen asks for the 960 derivative and not the
-           * 1536 one: 449 KB against 163 KB, at fetchPriority high, on the screen every session
-           * starts from — and the small file still paints this painting sharply at that size.
-           */}
           <img
             src="/art/home-hero.webp"
             srcSet="/art/home-hero-960.webp 960w, /art/home-hero.webp 1536w"
-            sizes="(max-width: 740px) min(calc(100vw - 32px), 320px), (max-width: 1240px) 44vw, 520px"
+            sizes="(max-width: 740px) 100vw, 60vw"
             width={1536}
             height={1024}
-            alt="A couple dancing salsa on a painted floor while a six-piece band plays behind them: piano, congas, double bass, timbales, trumpet, and trombone."
+            alt="A couple dancing salsa as the house band plays."
             fetchPriority="high"
-            decoding="async"
             draggable={false}
           />
+          <figcaption>
+            <i aria-hidden="true">✦</i> Llorarás <span>Oscar D’León</span>
+          </figcaption>
         </figure>
-        <div className="home-copy">
-          <p className="kicker">Two players · Cooperative · One salsa song</p>
-          <h2>
-            Listen. Connect.
-            <br />
-            Make the floor yours.
-          </h2>
-          <p>
-            Take turns as Lead and Follow through all sixteen 8-counts of
-            <em> Llorarás</em>. Build Style without losing your Connection.
-          </p>
-          {content.rules.call && (
+        <div className="cover-menu">
+          <div className="cover-type">
+            <p>
+              Cooperative <b>✦</b> 2 players <b>✦</b> Salsa
+            </p>
+            <h1>Clave</h1>
+            <h2>Dance the song together.</h2>
+            <p>
+              Trade moves, answer your partner’s calls and earn Style. Keep your Connection alive to
+              the last beat.
+            </p>
+          </div>
+          <section className="play-panel" aria-label="Start playing">
+            {hasHotseatResume && (
+              <div className="resume-strip">
+                <div>
+                  <small>Saved on this device</small>
+                  <strong>Your dance is waiting</strong>
+                </div>
+                <button type="button" className="button gold" onClick={resumeHotseat}>
+                  Resume
+                </button>
+                <button type="button" className="text-button" onClick={discardHotseat}>
+                  Discard
+                </button>
+              </div>
+            )}
+            {hasOnlineResume && (
+              <div className="resume-strip network-resume">
+                <div>
+                  <small>Saved room seat</small>
+                  <strong>Return to your partner</strong>
+                </div>
+                <button type="button" className="button outline" onClick={resumeOnline}>
+                  Reconnect
+                </button>
+                <button type="button" className="text-button" onClick={forgetOnline}>
+                  Forget
+                </button>
+              </div>
+            )}
+
             <button
               type="button"
-              className="home-whats-new"
-              onClick={() => openRules(CALL_SECTION)}
-              aria-haspopup="dialog"
+              ref={practiceButton}
+              className="mode-card primary-mode"
+              onClick={() => setLearning(true)}
             >
-              <span>New</span>
-              <span>Call and answer</span>
-              <span aria-hidden="true">→</span>
-            </button>
-          )}
-          <div className="home-audio-controls" role="group" aria-label="Audio controls">
-            <MusicButton />
-            <SoundEffectsButton />
-          </div>
-        </div>
-      </section>
-
-      <section className="play-panel" aria-label="Start playing">
-        {hasHotseatResume && (
-          <div className="resume-strip">
-            <div>
-              <small>Saved on this device</small>
-              <strong>Your dance is waiting</strong>
-            </div>
-            <button type="button" className="button gold" onClick={resumeHotseat}>
-              Resume
-            </button>
-            <button type="button" className="text-button" onClick={discardHotseat}>
-              Discard
-            </button>
-          </div>
-        )}
-        {hasOnlineResume && (
-          <div className="resume-strip network-resume">
-            <div>
-              <small>Saved room seat</small>
-              <strong>Return to your partner</strong>
-            </div>
-            <button type="button" className="button outline" onClick={resumeOnline}>
-              Reconnect
-            </button>
-            <button type="button" className="text-button" onClick={forgetOnline}>
-              Forget
-            </button>
-          </div>
-        )}
-
-        <button type="button" className="mode-card primary-mode" onClick={newHotseat}>
-          <span className="mode-number">01</span>
-          <span>
-            <strong>Pass & play</strong>
-            <small>One screen, handed between partners</small>
-          </span>
-          <span className="arrow">→</span>
-        </button>
-
-        <button
-          type="button"
-          className="mode-card"
-          onClick={() => setShowNetwork((visible) => !visible)}
-          aria-expanded={showNetwork}
-        >
-          <span className="mode-number">02</span>
-          <span>
-            <strong>Two devices</strong>
-            <small>Create or join a private room</small>
-          </span>
-          <span className="arrow">{showNetwork ? "−" : "+"}</span>
-        </button>
-
-        {showNetwork && (
-          <div className="network-panel">
-            <div className="network-column">
-              <h3>Create a room</h3>
-              <RoleChoice value={createRole} onChange={setCreateRole} legend="I’ll dance as" />
-              <button
-                type="button"
-                className="button gold full"
-                onClick={() => void createOnline(createRole)}
-              >
-                Create room
-              </button>
-            </div>
-            <div className="network-divider">
-              <span>or</span>
-            </div>
-            <form
-              className="network-column"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void joinOnline(joinCode, joinRole);
-              }}
-            >
-              <h3>Join your partner</h3>
-              <label className="code-input">
-                <span>Room code</span>
-                <input
-                  value={joinCode}
-                  onChange={(event) =>
-                    setJoinCode(event.target.value.replace(/\s+/g, "").toUpperCase())
-                  }
-                  placeholder="PASTE CODE"
-                  autoCapitalize="characters"
-                  required
+              <svg viewBox="0 0 32 32" aria-hidden="true">
+                <path
+                  d="M16 2Q17 15 30 16Q17 17 16 30Q15 17 2 16Q15 15 16 2Z"
+                  fill="currentColor"
                 />
-              </label>
-              <RoleChoice value={joinRole} onChange={setJoinRole} legend="I’ll dance as" />
-              <button ref={joinButton} type="submit" className="button cream full">
-                Join room
-              </button>
-            </form>
-          </div>
-        )}
-      </section>
+                <path d="M26 2v8m-4-4h8" />
+              </svg>
+              <span>
+                <strong>First dance</strong>
+                <small>Learn by playing both roles</small>
+              </span>
+              <span className="arrow">→</span>
+            </button>
+            <button type="button" className="mode-card" onClick={newHotseat}>
+              <svg viewBox="0 0 32 32" aria-hidden="true">
+                <rect x="9" y="3" width="15" height="26" rx="3" />
+                <path d="M14 25h5M5 10l-3 4 3 4m22-4 3 4-3 4" />
+              </svg>
+              <span>
+                <strong>Pass & play</strong>
+                <small>Take turns on one screen</small>
+              </span>
+              <span className="arrow">→</span>
+            </button>
 
-      <footer className="home-footer">
-        <span>Best with a record playing nearby</span>
-        <span aria-hidden="true">◆</span>
-        <span>No timers. No pressure. Just the dance.</span>
-      </footer>
+            <button
+              type="button"
+              className="mode-card"
+              onClick={() => setShowNetwork((visible) => !visible)}
+              aria-expanded={showNetwork}
+            >
+              <svg viewBox="0 0 32 32" aria-hidden="true">
+                <rect x="2" y="4" width="12" height="21" rx="2" />
+                <rect x="18" y="7" width="12" height="21" rx="2" />
+                <path d="M6 21h4m12 3h4" />
+              </svg>
+              <span>
+                <strong>Two devices</strong>
+                <small>Create or join a private room</small>
+              </span>
+              <span className="arrow">{showNetwork ? "−" : "+"}</span>
+            </button>
+
+            {showNetwork && (
+              <div ref={roomForm} className="network-panel">
+                <div className="network-column">
+                  <h3>Create a room</h3>
+                  <RoleChoice value={createRole} onChange={setCreateRole} legend="I’ll dance as" />
+                  <button
+                    type="button"
+                    className="button gold full"
+                    onClick={() => void createOnline(createRole)}
+                  >
+                    Create room
+                  </button>
+                </div>
+                <div className="network-divider">
+                  <span>or</span>
+                </div>
+                <form
+                  className="network-column"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void joinOnline(joinCode, joinRole);
+                  }}
+                >
+                  <h3>Join your partner</h3>
+                  <label className="code-input">
+                    <span>Room code</span>
+                    <input
+                      value={joinCode}
+                      onChange={(event) =>
+                        setJoinCode(event.target.value.replace(/\s+/g, "").toUpperCase())
+                      }
+                      placeholder="PASTE CODE"
+                      autoCapitalize="characters"
+                      required
+                    />
+                  </label>
+                  <RoleChoice value={joinRole} onChange={setJoinRole} legend="I’ll dance as" />
+                  <button ref={joinButton} type="submit" className="button cream full">
+                    Join room
+                  </button>
+                </form>
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
     </main>
   );
 }
