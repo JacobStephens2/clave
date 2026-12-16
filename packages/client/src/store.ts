@@ -1,6 +1,7 @@
 import {
   ENGINE_VERSION,
   applyEnvelopeAction,
+  chooseBotAction,
   createEnvelope,
   envelopeSnapshot,
   rehydrateEnvelope,
@@ -12,6 +13,7 @@ import {
 import { create } from "zustand";
 
 const HOTSEAT_KEY = "clave.hotseat.v1";
+const SOLO_KEY = "clave.solo.v1";
 const ONLINE_KEY = "clave.onlineSeat.v1";
 
 interface OnlineSeat {
@@ -23,9 +25,11 @@ interface OnlineSeat {
 /** The online partner: seat still unclaimed, connected now, or dropped away. */
 export type PartnerPresence = "absent" | "connected" | "away";
 
+export type GameMode = "hotseat" | "online" | "solo";
+
 interface AppStore {
   screen: "home" | "game";
-  mode: "hotseat" | "online" | null;
+  mode: GameMode | null;
   envelope: ResumeEnvelope | null;
   snapshot: PlayerSnapshot | null;
   viewerRole: Role;
@@ -35,9 +39,14 @@ interface AppStore {
   partnerPresence: PartnerPresence | null;
   error: string | null;
   hasHotseatResume: boolean;
+  savedSoloRole: Role | null;
   hasOnlineResume: boolean;
   hydrate: () => void;
   newHotseat: () => void;
+  newSolo: (role: Role) => void;
+  resumeSolo: () => void;
+  discardSolo: () => void;
+  advanceBot: (expected: PlayerSnapshot, skip?: boolean) => void;
   resumeHotseat: () => void;
   discardHotseat: () => void;
   acceptPass: () => void;
@@ -63,9 +72,9 @@ function randomSeed(): string {
   return toHex(crypto.getRandomValues(new Uint8Array(32)));
 }
 
-/** An opaque hot-seat identifier, drawn independently so it never carries the game's seed. */
-function randomGameId(): string {
-  return `hot-${toHex(crypto.getRandomValues(new Uint8Array(8)))}`;
+/** A local identifier drawn independently so it never carries the game's seed. */
+function randomGameId(prefix = "hot"): string {
+  return `${prefix}-${toHex(crypto.getRandomValues(new Uint8Array(8)))}`;
 }
 
 function desiredRole(envelope: ResumeEnvelope): Role {
@@ -108,6 +117,20 @@ function readHotseat(): ResumeEnvelope | null {
   }
 }
 
+function readSolo() {
+  try {
+    const raw = localStorage.getItem(SOLO_KEY);
+    if (!raw) return null;
+    const { role, envelope: stored } = JSON.parse(raw) as { role: Role; envelope: unknown };
+    if (role !== "lead" && role !== "follow") return null;
+    const { envelope } = rehydrateEnvelope(stored);
+    if (envelope.state.status === "unresumable") return null;
+    return { role, envelope };
+  } catch {
+    return null;
+  }
+}
+
 function completionBeacon(envelope: ResumeEnvelope): void {
   if (envelope.state.status !== "completed" && envelope.state.status !== "lost") return;
   const payload = JSON.stringify({ gameId: envelope.state.gameId, type: envelope.state.status });
@@ -124,6 +147,23 @@ function closeSocket(): void {
 }
 
 export const useAppStore = create<AppStore>((set, get) => {
+  // Always publish the human's view. The bot receives its own snapshot only
+  // inside advanceBot. Solo games never emit two-player completion beacons.
+  const publishSolo = (envelope: ResumeEnvelope, role: Role) => {
+    localStorage.setItem(SOLO_KEY, JSON.stringify({ role, envelope }));
+    set({
+      screen: "game",
+      mode: "solo",
+      envelope,
+      viewerRole: role,
+      savedSoloRole: role,
+      snapshot: envelopeSnapshot(envelope, role),
+      passTo: null,
+      connection: "offline",
+      error: null,
+    });
+  };
+
   const connectOnline = (seat: OnlineSeat, reconnecting = false): void => {
     closeSocket();
     set({
@@ -211,10 +251,52 @@ export const useAppStore = create<AppStore>((set, get) => {
     partnerPresence: null,
     error: null,
     hasHotseatResume: false,
+    savedSoloRole: null,
     hasOnlineResume: false,
 
     hydrate: () => {
-      set({ hasHotseatResume: Boolean(readHotseat()), hasOnlineResume: Boolean(readOnlineSeat()) });
+      set({
+        hasHotseatResume: Boolean(readHotseat()),
+        hasOnlineResume: Boolean(readOnlineSeat()),
+        savedSoloRole: readSolo()?.role ?? null,
+      });
+    },
+
+    newSolo: (role) => {
+      closeSocket();
+      publishSolo(createEnvelope({ seed: randomSeed(), gameId: randomGameId("solo") }), role);
+    },
+
+    resumeSolo: () => {
+      const saved = readSolo();
+      if (!saved) {
+        set({ error: "That solo dance can no longer be resumed.", savedSoloRole: null });
+        return;
+      }
+      closeSocket();
+      publishSolo(saved.envelope, saved.role);
+    },
+
+    discardSolo: () => {
+      localStorage.removeItem(SOLO_KEY);
+      set({ savedSoloRole: null });
+    },
+
+    advanceBot: (expected, skip = false) => {
+      // A timeout scheduled before a reload, rematch or manual skip must be harmless.
+      if (get().snapshot !== expected) return;
+      do {
+        const { mode, viewerRole, envelope } = get();
+        if (mode !== "solo" || !envelope || desiredRole(envelope) === viewerRole) return;
+        const action = chooseBotAction(envelopeSnapshot(envelope, desiredRole(envelope)));
+        if (!action) return;
+        const result = applyEnvelopeAction(envelope, action);
+        if (!result.ok) {
+          set({ error: result.error.message });
+          return;
+        }
+        publishSolo(result.envelope, viewerRole);
+      } while (skip);
     },
 
     newHotseat: () => {
@@ -278,10 +360,15 @@ export const useAppStore = create<AppStore>((set, get) => {
       }
       const envelope = get().envelope;
       if (!envelope) return;
+      if (get().mode === "solo" && action.role !== get().viewerRole) return;
       const beforeRole = desiredRole(envelope);
       const result = applyEnvelopeAction(envelope, action);
       if (!result.ok) {
         set({ error: result.error.message });
+        return;
+      }
+      if (get().mode === "solo") {
+        publishSolo(result.envelope, get().viewerRole);
         return;
       }
       localStorage.setItem(HOTSEAT_KEY, JSON.stringify(result.envelope));
@@ -351,9 +438,9 @@ export const useAppStore = create<AppStore>((set, get) => {
     leaveGame: () => {
       // A finished room has nothing to return to, so its seat is not offered again.
       const status = get().snapshot?.status;
-      const finished =
-        get().mode === "online" &&
-        (status === "completed" || status === "lost" || status === "unresumable");
+      const terminal = status === "completed" || status === "lost" || status === "unresumable";
+      const finished = get().mode === "online" && terminal;
+      if (get().mode === "solo" && terminal) get().discardSolo();
       closeSocket();
       if (finished) localStorage.removeItem(ONLINE_KEY);
       set({

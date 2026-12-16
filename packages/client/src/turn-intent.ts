@@ -917,7 +917,7 @@ function danceControls(view: PlayerSnapshot, staged: string | null): DanceContro
   return { kind: "row", controls };
 }
 
-function handOffers(view: PlayerSnapshot, intent: TurnIntent): HandOffer[] {
+function handOffers(view: PlayerSnapshot, intent: TurnIntent, signals: boolean): HandOffer[] {
   const stagedId = intent.stagedPositionId;
   return view.self.hand.map((entry) => {
     const drop = resolveDrop(view, intent, entry.instanceId);
@@ -933,7 +933,7 @@ function handOffers(view: PlayerSnapshot, intent: TurnIntent): HandOffer[] {
       playNote: playNote(view, drop),
       sentence: unavailableReason(view, intent, entry.instanceId),
       drop,
-      signal: signal ?? null,
+      signal: signals ? (signal ?? null) : null,
       stagedNote:
         entry.instanceId === stagedId ? "Staged on the floor, waiting for a matching Move" : null,
     };
@@ -941,10 +941,14 @@ function handOffers(view: PlayerSnapshot, intent: TurnIntent): HandOffer[] {
 }
 
 /** The floor hint, and on this viewer's dance step the heading, offers, and buttons. */
-export function readDanceStep(view: PlayerSnapshot, intent: TurnIntent): DanceStep {
+export function readDanceStep(
+  view: PlayerSnapshot,
+  intent: TurnIntent,
+  { signals = true } = {},
+): DanceStep {
   const reconciled = reconcileIntent(view, intent);
   const stagedCard = stagedPosition(view, reconciled);
-  const offers = handOffers(view, reconciled);
+  const offers = handOffers(view, reconciled, signals);
   const moment = stepMoment(view, reconciled);
   return {
     intent: reconciled,

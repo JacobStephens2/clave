@@ -16,6 +16,7 @@ import { useAppStore } from "../store.js";
 export const CALL_SECTION = "rules-call";
 
 interface RulesContextValue {
+  rulesOpen: boolean;
   openRules: (section?: string) => void;
 }
 
@@ -445,6 +446,11 @@ function RulesDialog({ onClose, section }: { onClose: () => void; section: strin
             {call ? " A call is public: both of you can see what was asked for." : ""}
           </p>
           <p>
+            <strong>Playing with Coco?</strong> Your bot partner has a private hand and plays
+            automatically. Use calls to coordinate. Card signals are for games with another person.
+            Skip ahead finishes Coco’s turn immediately.
+          </p>
+          <p>
             The digital <strong>Reset turn</strong> control restores the current turn to its
             beginning before it is handed to your partner.
           </p>
@@ -582,7 +588,7 @@ export function RulesProvider({ children }: { children: ReactNode }) {
     window.requestAnimationFrame(() => returnFocus.current?.focus());
   }, []);
 
-  const value = useMemo(() => ({ openRules }), [openRules]);
+  const value = useMemo(() => ({ openRules, rulesOpen: Boolean(open) }), [openRules, open]);
   return (
     <RulesContext.Provider value={value}>
       {children}

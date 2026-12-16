@@ -1092,3 +1092,61 @@
     text-shadow: 0 0 18px var(--turquoise);
   }
 }
+
+.game .turn-actions.bot-turn {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  background: linear-gradient(108deg, #13474d, #102e3e);
+  border: 1px solid #54c5be85;
+}
+.bot-turn .bot-mark {
+  width: 36px;
+  color: var(--turquoise-bright);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bot-turn .bot-mark {
+    animation: bot-sway 1.2s ease-in-out infinite alternate;
+  }
+}
+@keyframes bot-sway {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: rotate(9deg) translateY(-3px);
+  }
+}
+.bot-turn small {
+  display: block;
+  color: var(--turquoise-bright);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+.bot-turn strong {
+  font: 550 clamp(15px, 1.6vw, 20px)/1.2 var(--display);
+}
+.bot-turn .button {
+  padding: 10px;
+}
+@media (max-width: 480px) {
+  .game .turn-actions.bot-turn {
+    gap: 8px;
+  }
+  .bot-turn .bot-mark {
+    width: 27px;
+  }
+  .bot-turn .button {
+    font-size: 12px;
+    padding: 9px 6px;
+  }
+}

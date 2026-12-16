@@ -11,7 +11,8 @@ import type { DanceCard as DanceCardDefinition } from "@clave/content";
 import type { CardView, GameAction, PlayerSnapshot, Role } from "@clave/engine";
 import { rungLabel } from "../rungs.js";
 import { eventsBetween, type SnapshotEvent } from "../snapshot-events.js";
-import { useAppStore, type PartnerPresence } from "../store.js";
+import { BotTurn } from "./BotTurn.js";
+import { useAppStore, type GameMode, type PartnerPresence } from "../store.js";
 import {
   NO_INTENT,
   callHandoff,
@@ -540,7 +541,7 @@ function Market({
     </div>
   );
   return (
-    <details className="market" open={view.phase === "lesson"}>
+    <details className="market" open={view.phase === "lesson" && viewersTurn(view)}>
       <summary>
         <span>Lessons</span>
         <small>
@@ -573,7 +574,7 @@ function Market({
 
 /** The header chip: where the game is saved, or how the room and the partner are doing. */
 function connectionStatus(
-  mode: "hotseat" | "online" | null,
+  mode: GameMode | null,
   connection: "offline" | "connecting" | "connected" | "reconnecting",
   partner: PartnerPresence | null,
 ): { state: string; long: string; short: string } {
@@ -939,7 +940,9 @@ function Hand({
           <strong>{visibleHand.length} cards</strong>
           {staged && <span>1 Position staged</span>}
           {acceptsDrop && (
-            <span className="hand-play-hint">Tap art for details · Signal to show one card</span>
+            <span className="hand-play-hint">
+              Tap art for details{offers.some((o) => o.signal) && " · Signal to show one card"}
+            </span>
           )}
         </div>
         <div>
@@ -1519,13 +1522,15 @@ function Terminal({
   inert,
   onInspect,
   onDanceAgain,
+  onSwap,
   leave,
 }: {
   view: PlayerSnapshot;
-  mode: "hotseat" | "online" | null;
+  mode: GameMode | null;
   inert: boolean;
   onInspect: (card: InspectableCard) => void;
   onDanceAgain: () => void;
+  onSwap: () => void;
   leave: () => void;
 }) {
   const won = view.status === "completed";
@@ -1543,7 +1548,7 @@ function Terminal({
             </p>
           </>
         ) : (
-          <SongRecap view={view} />
+          <SongRecap view={view} solo={mode === "solo"} />
         )}
         {won && <RatingLadder view={view} />}
         {view.danceHistory.length > 0 && (
@@ -1555,6 +1560,11 @@ function Terminal({
           <button type="button" className="button gold" onClick={onDanceAgain}>
             {online ? "Create a new room" : "Dance again"}
           </button>
+          {mode === "solo" && (
+            <button type="button" className="button cream" onClick={onSwap}>
+              Switch roles with Coco
+            </button>
+          )}
           <RulesButton />
           <button type="button" className="button outline" onClick={leave}>
             Back home
@@ -1582,6 +1592,7 @@ export function GameScreen() {
     acceptPass: acceptPassAction,
     leaveGame,
     newHotseat,
+    newSolo,
     createOnline,
   } = useAppStore();
   const { play: playSoundEffect } = useSoundEffects();
@@ -1657,8 +1668,7 @@ export function GameScreen() {
   const myTurn = viewersTurn(view);
   const wasMyTurn = useRef(myTurn);
   useEffect(() => {
-    // Online, the partner's device is elsewhere: cue the turn and mark the tab.
-    if (mode !== "online") return;
+    if (mode !== "online" && mode !== "solo") return;
     if (myTurn && !wasMyTurn.current) playSoundEffect("turn");
     wasMyTurn.current = myTurn;
     const baseTitle = document.title.replace(/^Your turn · /, "");
@@ -1696,6 +1706,9 @@ export function GameScreen() {
   // The pass screen and the opening hand sit over a table that scrolls at short desktop
   // heights, and the page keeps whatever scroll they leave behind — on a 1280×720 screen the
   // HUD's labels started tucked under the sticky header. A dance step begins at the top.
+  useEffect(() => {
+    if (mode === "solo") window.scrollTo({ top: 0, behavior: "auto" });
+  }, [mode, view?.gameId, view?.songIndex, view?.status]);
   const handedOver = useRef(false);
   useEffect(() => {
     if (passTo !== null || view?.status === "setup") {
@@ -1759,7 +1772,10 @@ export function GameScreen() {
     );
     return () => window.clearTimeout(timeout);
   }, [cleanupFlight]);
-  const step = useMemo(() => (view ? readDanceStep(view, intent) : null), [intent, view]);
+  const step = useMemo(
+    () => (view ? readDanceStep(view, intent, { signals: mode !== "solo" }) : null),
+    [intent, view, mode],
+  );
   useEffect(() => {
     if (step && step.intent !== intent) setIntent(step.intent);
   }, [intent, step]);
@@ -2053,8 +2069,13 @@ export function GameScreen() {
           inert={Boolean(inspection)}
           onInspect={inspectCard}
           onDanceAgain={() =>
-            mode === "online" ? void createOnline(view.viewerRole) : newHotseat()
+            mode === "online"
+              ? void createOnline(view.viewerRole)
+              : mode === "solo"
+                ? newSolo(view.viewerRole)
+                : newHotseat()
           }
+          onSwap={() => newSolo(view.partner.role)}
           leave={leaveGame}
         />
       ) : (
@@ -2107,7 +2128,11 @@ export function GameScreen() {
                 </span>
               </>
             ) : (
-              <span className="mode-label">Pass & play · {roleName(view.viewerRole)}</span>
+              <span className="mode-label">
+                {mode === "solo"
+                  ? `You ${view.viewerRole} · Coco ${view.partner.role}s`
+                  : `Pass & play · ${roleName(view.viewerRole)}`}
+              </span>
             )}
             <RulesButton compact />
             <span
@@ -2157,23 +2182,27 @@ export function GameScreen() {
                 />
               )}
               {step.call && <CallBanner call={step.call} />}
-              <TurnActions
-                view={view}
-                dispatch={dispatch}
-                onCleanup={cleanupTurn}
-                cleanupPending={Boolean(cleanupFlight)}
-                telling={step.telling}
-                call={step.call}
-                callSheetOpen={callSheetUp}
-                onOpenCallSheet={() => setCallSheetOpen(true)}
-                returnStagedPosition={returnStagedPosition}
-                invite={
-                  mode === "online" && partnerPresence === "absent"
-                    ? (onlineSeat?.code ?? null)
-                    : null
-                }
-                partnerAway={mode === "online" && partnerPresence === "away"}
-              />
+              {mode === "solo" && !myTurn ? (
+                <BotTurn view={view} paused={overlayOpen || Boolean(cleanupFlight)} />
+              ) : (
+                <TurnActions
+                  view={view}
+                  dispatch={dispatch}
+                  onCleanup={cleanupTurn}
+                  cleanupPending={Boolean(cleanupFlight)}
+                  telling={step.telling}
+                  call={step.call}
+                  callSheetOpen={callSheetUp}
+                  onOpenCallSheet={() => setCallSheetOpen(true)}
+                  returnStagedPosition={returnStagedPosition}
+                  invite={
+                    mode === "online" && partnerPresence === "absent"
+                      ? (onlineSeat?.code ?? null)
+                      : null
+                  }
+                  partnerAway={mode === "online" && partnerPresence === "away"}
+                />
+              )}
               <Hand
                 view={view}
                 offers={step.offers}
@@ -2224,7 +2253,7 @@ export function GameScreen() {
                     : null
                 }
               />
-              <PhraseGoals key={view.gameId} view={view} />
+              <PhraseGoals key={view.gameId} view={view} solo={mode === "solo"} />
               <PhraseHistory view={view} onInspect={inspectCard} />
               <GameLog view={view} />
             </aside>

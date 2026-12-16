@@ -75,3 +75,58 @@ describe("the hot-seat store", () => {
     expect(useAppStore.getState().hasHotseatResume).toBe(false);
   });
 });
+
+describe("solo dances", () => {
+  afterEach(() => {
+    useAppStore.getState().leaveGame();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the human's view and save through a bot turn, skip, exit and reload", () => {
+    const storage = installLocalStorage();
+    const store = useAppStore.getState;
+    const beacon = vi.fn();
+    vi.stubGlobal("navigator", { sendBeacon: beacon });
+    storage.setItem("clave.hotseat.v1", "couch");
+    storage.setItem("clave.onlineSeat.v1", "room");
+    store().newSolo("follow");
+    const initial = store().snapshot!;
+    expect(initial.viewerRole).toBe("follow");
+    store().dispatch({ type: "CONFIRM_HAND", role: "lead" });
+    expect(store().snapshot).toBe(initial);
+    store().advanceBot(initial, true);
+    const mine = store().snapshot!;
+    expect(mine.setupRole).toBe("follow");
+    store().advanceBot(initial, true);
+    expect(store().snapshot).toBe(mine);
+    store().dispatch({ type: "CONFIRM_HAND", role: "follow" });
+    const before = store().snapshot!;
+    store().advanceBot(before);
+    const mid = store().snapshot!;
+    expect(mid.viewerRole).toBe("follow");
+    expect(mid.sequence).toBe(before.sequence + 1);
+    expect(store().passTo).toBeNull();
+    store().leaveGame();
+    store().advanceBot(mid);
+    expect(store().screen).toBe("home");
+    store().hydrate();
+    expect(store().savedSoloRole).toBe("follow");
+    store().resumeSolo();
+    expect(store().snapshot).toEqual(mid);
+    store().advanceBot(mid, true);
+    expect(store().snapshot!.sequence).toBe(mid.sequence);
+    store().advanceBot(store().snapshot!, true);
+    expect(store().snapshot!.activeRole).toBe("follow");
+    expect(store().snapshot!.songIndex).toBe(1);
+    expect(storage.getItem("clave.hotseat.v1")).toBe("couch");
+    expect(storage.getItem("clave.onlineSeat.v1")).toBe("room");
+    expect(beacon).not.toHaveBeenCalled();
+  });
+
+  it("ignores an invalid saved role", () => {
+    const storage = installLocalStorage();
+    storage.setItem("clave.solo.v1", JSON.stringify({ role: "third" }));
+    useAppStore.getState().hydrate();
+    expect(useAppStore.getState().savedSoloRole).toBeNull();
+  });
+});

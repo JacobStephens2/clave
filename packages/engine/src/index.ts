@@ -19,3 +19,4 @@ export {
 export * from "./shuffle-stream.js";
 export * from "./schemas.js";
 export * from "./snapshot.js";
+export { chooseBotAction } from "./bot.js";

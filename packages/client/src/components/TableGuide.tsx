@@ -77,9 +77,9 @@ export function Landing({ view }: { view: PlayerSnapshot }) {
   );
 }
 
-export function PhraseGoals({ view }: { view: PlayerSnapshot }) {
+export function PhraseGoals({ view, solo }: { view: PlayerSnapshot; solo: boolean }) {
   const { phrase, rules, shared } = view;
-  const [best] = useState(() => bestScore(view.contentHash));
+  const [best] = useState(() => bestScore(view.contentHash, solo));
   const bonus = rules.phraseBonuses;
   const score = shared.connection + shared.style;
   const next = [...rules.ratings]
@@ -140,7 +140,11 @@ export function PhraseGoals({ view }: { view: PlayerSnapshot }) {
       ) : (
         <p>Top rating in reach. Keep your Connection!</p>
       )}
-      {best !== null && <p className="score-record">✦ Best on this device · {best}</p>}
+      {best !== null && (
+        <p className="score-record">
+          ✦ {solo ? "Best with Coco" : "Best on this device"} · {best}
+        </p>
+      )}
       <h3>
         Phrase {phrase.number} bonuses <span>Style</span>
       </h3>

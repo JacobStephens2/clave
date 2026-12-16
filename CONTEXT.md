@@ -40,6 +40,12 @@ A replayable rehearsal of two turns. One player tries both roles, choosing betwe
 the song bonus and a call as Lead, then dancing from the Position they left as Follow.
 _Avoid_: lesson (a purchase during a regular turn), solo game
 
+**Solo dance**:
+A full song with Coco, a local bot playing the other seat. Both partners share
+Connection and Style. Coco decides one legal action at a time from its own
+PlayerSnapshot. The browser keeps the human's role with a separate resume envelope.
+Solo completions and records stay separate from games with another person.
+
 **Room**:
 A two-device game the server holds under a room code, with one seat for the Lead and one for
 the Follow.

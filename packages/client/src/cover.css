@@ -344,3 +344,56 @@
     font-size: 12px;
   }
 }
+
+.mode-card.bot-mode {
+  background: linear-gradient(105deg, #13474d, #113b46);
+  border-color: #54c5be85;
+}
+.solo-panel {
+  padding: 14px 16px 16px;
+  background: #081c25;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  scroll-margin-block: 20px;
+}
+.solo-panel > div {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.solo-panel .button {
+  padding-inline: 6px;
+  min-height: 44px;
+  font-size: 14px;
+}
+@media (min-width: 741px) and (max-height: 820px) {
+  .home .cover {
+    padding-block: 16px;
+  }
+  .home .cover-toolbar {
+    min-height: 66px;
+  }
+  .cover-menu .play-panel {
+    margin-top: 20px;
+  }
+  .mode-card {
+    padding-block: 10px;
+  }
+  .cover-type h1 {
+    font-size: clamp(104px, 11.6vw, 156px);
+  }
+}
+@media (max-width: 740px) {
+  .home .cover {
+    margin-block: auto;
+  }
+  .home .mode-card {
+    padding-block: 9px;
+  }
+  .home .home-hero img {
+    height: clamp(130px, 24svh, 260px);
+  }
+}

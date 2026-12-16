@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { FirstDance } from "./FirstDance.js";
+import { BotMark } from "./BotTurn.js";
 import type { Role } from "@clave/engine";
 import { useAppStore } from "../store.js";
 import { MusicButton } from "./MusicPlayer.js";
@@ -50,17 +51,23 @@ export function HomeScreen() {
   const [createRole, setCreateRole] = useState<Role>("lead");
   const [joinRole, setJoinRole] = useState<Role>("follow");
   const [joinCode, setJoinCode] = useState("");
-  const [showNetwork, setShowNetwork] = useState(false);
+  const [panel, setPanel] = useState<"room" | "solo" | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const joinButton = useRef<HTMLButtonElement>(null);
   const [learning, setLearning] = useState(false);
   const practiceButton = useRef<HTMLButtonElement>(null);
-  const roomForm = useRef<HTMLDivElement>(null);
+  const activePanel = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (showNetwork && !learning) roomForm.current?.scrollIntoView({ block: "nearest" });
-  }, [showNetwork, learning]);
+    if (panel && !learning) activePanel.current?.scrollIntoView({ block: "nearest" });
+    setConfirmDiscard(false);
+  }, [panel, learning]);
   const {
     hasHotseatResume,
     hasOnlineResume,
+    savedSoloRole,
+    newSolo,
+    resumeSolo,
+    discardSolo,
     newHotseat,
     resumeHotseat,
     discardHotseat,
@@ -76,7 +83,7 @@ export function HomeScreen() {
     if (!invited) return;
     history.replaceState(null, "", location.pathname + location.search);
     setJoinCode(invited);
-    setShowNetwork(true);
+    setPanel("room");
     void fetch(`/api/rooms/${encodeURIComponent(invited)}`)
       .then((response) => (response.ok ? response.json() : null))
       .then((body: { availableRole?: Role | null } | null) => {
@@ -126,7 +133,7 @@ export function HomeScreen() {
         <div className="cover-menu">
           <div className="cover-type">
             <p>
-              Cooperative <b>✦</b> 2 players <b>✦</b> Salsa
+              Cooperative <b>✦</b> 1–2 players <b>✦</b> Salsa
             </p>
             <h1>Clave</h1>
             <h2>Dance the song together.</h2>
@@ -184,6 +191,90 @@ export function HomeScreen() {
               </span>
               <span className="arrow">→</span>
             </button>
+            <button
+              type="button"
+              className="mode-card bot-mode"
+              aria-expanded={panel === "solo"}
+              onClick={() => setPanel(panel === "solo" ? null : "solo")}
+            >
+              <BotMark />
+              <span>
+                <strong>Play with a bot</strong>
+                <small>
+                  {savedSoloRole
+                    ? "Your dance with Coco is saved"
+                    : "Team up with Coco for a full song"}
+                </small>
+              </span>
+              <span className="arrow">{panel === "solo" ? "−" : "+"}</span>
+            </button>
+            {panel === "solo" && (
+              <div ref={activePanel} className="solo-panel">
+                {savedSoloRole ? (
+                  <>
+                    <p>
+                      {confirmDiscard
+                        ? "Discard your saved dance with Coco?"
+                        : `You’re the ${savedSoloRole === "lead" ? "Lead" : "Follow"}. Pick up where you left off.`}
+                    </p>
+                    <div>
+                      {confirmDiscard ? (
+                        <>
+                          <button
+                            type="button"
+                            className="button outline"
+                            onClick={() => setConfirmDiscard(false)}
+                          >
+                            Keep dance
+                          </button>
+                          <button
+                            type="button"
+                            className="button cream"
+                            onClick={() => {
+                              discardSolo();
+                              setConfirmDiscard(false);
+                            }}
+                          >
+                            Discard dance
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button type="button" className="button gold" onClick={resumeSolo}>
+                            Resume with Coco
+                          </button>
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() => setConfirmDiscard(true)}
+                          >
+                            Start over
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      You share one score. Lead to open the floor, or Follow to let Coco go first.
+                    </p>
+                    <div>
+                      <button type="button" className="button gold" onClick={() => newSolo("lead")}>
+                        Play as Lead
+                      </button>
+                      <button
+                        type="button"
+                        className="button cream"
+                        onClick={() => newSolo("follow")}
+                      >
+                        Play as Follow
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
             <button type="button" className="mode-card" onClick={newHotseat}>
               <svg viewBox="0 0 32 32" aria-hidden="true">
                 <rect x="9" y="3" width="15" height="26" rx="3" />
@@ -199,8 +290,8 @@ export function HomeScreen() {
             <button
               type="button"
               className="mode-card"
-              onClick={() => setShowNetwork((visible) => !visible)}
-              aria-expanded={showNetwork}
+              onClick={() => setPanel(panel === "room" ? null : "room")}
+              aria-expanded={panel === "room"}
             >
               <svg viewBox="0 0 32 32" aria-hidden="true">
                 <rect x="2" y="4" width="12" height="21" rx="2" />
@@ -211,11 +302,11 @@ export function HomeScreen() {
                 <strong>Two devices</strong>
                 <small>Create or join a private room</small>
               </span>
-              <span className="arrow">{showNetwork ? "−" : "+"}</span>
+              <span className="arrow">{panel === "room" ? "−" : "+"}</span>
             </button>
 
-            {showNetwork && (
-              <div ref={roomForm} className="network-panel">
+            {panel === "room" && (
+              <div ref={activePanel} className="network-panel">
                 <div className="network-column">
                   <h3>Create a room</h3>
                   <RoleChoice value={createRole} onChange={setCreateRole} legend="I’ll dance as" />

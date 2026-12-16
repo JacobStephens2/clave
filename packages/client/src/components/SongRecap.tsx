@@ -36,25 +36,34 @@ function callChips(calls: CallTally) {
   ];
 }
 
-function ScoreRecord({ score, contentHash }: { score: number; contentHash: string }) {
-  const [previous] = useState(() => bestScore(contentHash));
+function ScoreRecord({
+  score,
+  contentHash,
+  solo,
+}: {
+  score: number;
+  contentHash: string;
+  solo: boolean;
+}) {
+  const [previous] = useState(() => bestScore(contentHash, solo));
   useEffect(() => {
-    rememberScore(contentHash, score);
-  }, [contentHash, score]);
+    rememberScore(contentHash, score, solo);
+  }, [contentHash, score, solo]);
   if (previous === null) return null;
+  const where = solo ? "with Coco" : "on this device";
   return (
     <p className="score-record">
       {score > previous
-        ? `✦ New best on this device · +${score - previous} points`
+        ? `✦ New best ${where} · +${score - previous} points`
         : score === previous
-          ? "✦ Best on this device"
-          : `Best on this device · ${previous}`}
+          ? `✦ Best ${where}`
+          : `Best ${where} · ${previous}`}
     </p>
   );
 }
 
 /** The end of the song: what the couple danced, what it paid, and a painting of the moment. */
-export function SongRecap({ view }: { view: PlayerSnapshot }) {
+export function SongRecap({ view, solo }: { view: PlayerSnapshot; solo: boolean }) {
   const recap = readSongRecap(view);
   if (!recap) return null;
   const [cuerpo, montuno] = recap.phrases;
@@ -103,6 +112,7 @@ export function SongRecap({ view }: { view: PlayerSnapshot }) {
               <ScoreRecord
                 key={view.gameId}
                 contentHash={view.contentHash}
+                solo={solo}
                 score={view.finalScore}
               />
             )}

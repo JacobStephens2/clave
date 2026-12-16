@@ -9,7 +9,8 @@ redirect through Porkbun. See [the forwarding record](ops/domain-forwarding.md)
 for its settings and verification.
 
 Clave is a cooperative card game for two players — a Lead and a Follow — who dance
-a salsa song together, one 8-count at a time. Play positions, moves, and
+a salsa song together, one 8-count at a time. Your partner can be another person or
+Coco, a bot that runs in your browser. Play positions, moves, and
 flourishes, call for what you want next and answer what your partner asks for;
 protect your Connection; finish the song with as much Style as you can. It is the
 first entry in the planned _Partner Dance Game_ series.
@@ -29,7 +30,12 @@ adjudicated build plan is [`docs/plans/clave-plan.md`](docs/plans/clave-plan.md)
   During a call, **How can I answer?** shows one legal sequence to the answering
   player alone, if there is one.
 
-- **Two ways to play:** hot-seat pass-and-play on one device, or a two-device room
+- **Play with a bot** lets you Lead or Follow a full song with Coco. You share one
+  score. Coco uses its own hand and the public floor to answer calls, choose a Move,
+  and learn from your play. Watch each step or use **Skip ahead**. Solo games
+  have a separate local save and personal best. Reopen **Play with a bot** to
+  resume, even during Coco’s turn. Switch roles after the song for a rematch.
+- **With another person**, use hot-seat pass-and-play on one device or a two-device room
   joined by a shared room code. Hot-seat games are saved in the browser after
   every accepted action; online rooms are saved transactionally in SQLite, and a
   reloaded device reclaims its seat and resumes the game.
