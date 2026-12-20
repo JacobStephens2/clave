@@ -1,3 +1,4 @@
+- [x] Persist browser Rehydration results for Hot-seat games and Solo dances during Hydrate and Resume, preserving the human role and retiring unusable logs once (issue #84).
 - [x] Explain claiming the song bonus and the choice to make a call at the table, in First dance and in the rulebook.
 - [x] Play a full song with a cooperative bot in either role, with private hands, paced turns and a separate local save.
 - [x] Redesign the home screen and table, teach a playable first dance, show phrase goals and test the result across devices.

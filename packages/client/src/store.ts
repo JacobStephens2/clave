@@ -4,16 +4,14 @@ import {
   chooseBotAction,
   createEnvelope,
   envelopeSnapshot,
-  rehydrateEnvelope,
   type GameAction,
   type PlayerSnapshot,
   type ResumeEnvelope,
   type Role,
 } from "@clave/engine";
 import { create } from "zustand";
+import { hotseatResume, soloResume } from "./browser-resume.js";
 
-const HOTSEAT_KEY = "clave.hotseat.v1";
-const SOLO_KEY = "clave.solo.v1";
 const ONLINE_KEY = "clave.onlineSeat.v1";
 
 interface OnlineSeat {
@@ -100,37 +98,6 @@ function readOnlineSeat(): OnlineSeat | null {
   return null;
 }
 
-// The saved game, rehydrated. A save that rehydration changed is written back; an unresumable
-// one counts as no save.
-function readHotseat(): ResumeEnvelope | null {
-  try {
-    const raw = localStorage.getItem(HOTSEAT_KEY);
-    if (!raw) return null;
-    const { kind, envelope, detail } = rehydrateEnvelope(JSON.parse(raw));
-    if (kind !== "resumed") {
-      localStorage.setItem(HOTSEAT_KEY, JSON.stringify(envelope));
-      console.warn(`[clave] hot-seat save ${kind}: ${detail}`);
-    }
-    return envelope.state.status === "unresumable" ? null : envelope;
-  } catch {
-    return null;
-  }
-}
-
-function readSolo() {
-  try {
-    const raw = localStorage.getItem(SOLO_KEY);
-    if (!raw) return null;
-    const { role, envelope: stored } = JSON.parse(raw) as { role: Role; envelope: unknown };
-    if (role !== "lead" && role !== "follow") return null;
-    const { envelope } = rehydrateEnvelope(stored);
-    if (envelope.state.status === "unresumable") return null;
-    return { role, envelope };
-  } catch {
-    return null;
-  }
-}
-
 function completionBeacon(envelope: ResumeEnvelope): void {
   if (envelope.state.status !== "completed" && envelope.state.status !== "lost") return;
   const payload = JSON.stringify({ gameId: envelope.state.gameId, type: envelope.state.status });
@@ -150,7 +117,6 @@ export const useAppStore = create<AppStore>((set, get) => {
   // Always publish the human's view. The bot receives its own snapshot only
   // inside advanceBot. Solo games never emit two-player completion beacons.
   const publishSolo = (envelope: ResumeEnvelope, role: Role) => {
-    localStorage.setItem(SOLO_KEY, JSON.stringify({ role, envelope }));
     set({
       screen: "game",
       mode: "solo",
@@ -162,6 +128,11 @@ export const useAppStore = create<AppStore>((set, get) => {
       connection: "offline",
       error: null,
     });
+  };
+
+  const saveAndPublishSolo = (envelope: ResumeEnvelope, role: Role): void => {
+    soloResume.write({ role, envelope });
+    publishSolo(envelope, role);
   };
 
   const connectOnline = (seat: OnlineSeat, reconnecting = false): void => {
@@ -256,19 +227,22 @@ export const useAppStore = create<AppStore>((set, get) => {
 
     hydrate: () => {
       set({
-        hasHotseatResume: Boolean(readHotseat()),
+        hasHotseatResume: Boolean(hotseatResume.read()),
         hasOnlineResume: Boolean(readOnlineSeat()),
-        savedSoloRole: readSolo()?.role ?? null,
+        savedSoloRole: soloResume.read()?.role ?? null,
       });
     },
 
     newSolo: (role) => {
       closeSocket();
-      publishSolo(createEnvelope({ seed: randomSeed(), gameId: randomGameId("solo") }), role);
+      saveAndPublishSolo(
+        createEnvelope({ seed: randomSeed(), gameId: randomGameId("solo") }),
+        role,
+      );
     },
 
     resumeSolo: () => {
-      const saved = readSolo();
+      const saved = soloResume.read();
       if (!saved) {
         set({ error: "That solo dance can no longer be resumed.", savedSoloRole: null });
         return;
@@ -278,7 +252,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
 
     discardSolo: () => {
-      localStorage.removeItem(SOLO_KEY);
+      soloResume.discard();
       set({ savedSoloRole: null });
     },
 
@@ -295,7 +269,7 @@ export const useAppStore = create<AppStore>((set, get) => {
           set({ error: result.error.message });
           return;
         }
-        publishSolo(result.envelope, viewerRole);
+        saveAndPublishSolo(result.envelope, viewerRole);
       } while (skip);
     },
 
@@ -303,7 +277,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       closeSocket();
       const seed = randomSeed();
       const envelope = createEnvelope({ seed, gameId: randomGameId() });
-      localStorage.setItem(HOTSEAT_KEY, JSON.stringify(envelope));
+      hotseatResume.write(envelope);
       set({
         screen: "game",
         mode: "hotseat",
@@ -318,7 +292,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
 
     resumeHotseat: () => {
-      const envelope = readHotseat();
+      const envelope = hotseatResume.read();
       if (!envelope) {
         set({ error: "That saved dance can no longer be resumed.", hasHotseatResume: false });
         return;
@@ -337,7 +311,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
 
     discardHotseat: () => {
-      localStorage.removeItem(HOTSEAT_KEY);
+      hotseatResume.discard();
       set({ hasHotseatResume: false, envelope: null });
     },
 
@@ -368,10 +342,10 @@ export const useAppStore = create<AppStore>((set, get) => {
         return;
       }
       if (get().mode === "solo") {
-        publishSolo(result.envelope, get().viewerRole);
+        saveAndPublishSolo(result.envelope, get().viewerRole);
         return;
       }
-      localStorage.setItem(HOTSEAT_KEY, JSON.stringify(result.envelope));
+      hotseatResume.write(result.envelope);
       const afterRole = desiredRole(result.envelope);
       const passTo =
         afterRole !== beforeRole &&
