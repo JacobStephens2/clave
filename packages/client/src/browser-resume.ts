@@ -28,8 +28,10 @@ function browserResumeEntry<Entry>(
         const { kind, detail, envelope } = rehydrateEnvelope(stored.envelope);
         const record = stored.withEnvelope(envelope);
         if (kind !== "resumed") {
+          // Skip the repair if another tab replaced or discarded the entry we read.
+          if (localStorage.getItem(key) !== raw) return null;
           write(record);
-          console.warn(`[clave] ${mode} save ${kind}: ${detail}`);
+          console.warn(`[clave] ${mode} Resume envelope ${kind}: ${detail}`);
         }
         return envelope.state.status === "unresumable" ? null : record;
       } catch {

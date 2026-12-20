@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createEnvelope } from "@clave/engine";
+import { applyEnvelopeAction, createEnvelope } from "@clave/engine";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import storedV6Raw from "../../engine/fixtures/stored-v6-envelopes.json" with { type: "json" };
 import { useAppStore } from "../src/store.js";
@@ -93,7 +93,7 @@ describe("the hot-seat store", () => {
     });
     expect(warn.mock.calls).toEqual([
       [
-        `[clave] hot-seat save upgraded: Engine version ${engineVersion} state resumed under engine version ${envelope.engineVersion}.`,
+        `[clave] hot-seat Resume envelope upgraded: Engine version ${engineVersion} state resumed under engine version ${envelope.engineVersion}.`,
       ],
     ]);
 
@@ -159,7 +159,7 @@ describe("solo dances", () => {
     });
     expect(warn.mock.calls).toEqual([
       [
-        "[clave] solo save replay-mismatch: Replaying the stored action log gives a different state.",
+        "[clave] solo Resume envelope replay-mismatch: Replaying the stored action log gives a different state.",
       ],
     ]);
 
@@ -263,13 +263,24 @@ describe("solo dances", () => {
 });
 
 describe("browser Resume envelopes", () => {
-  it.each(["hotseat", "solo"] as const)("durably ends an Unresumable %s envelope", (mode) => {
+  it.each([
+    {
+      mode: "hot-seat",
+      key: "clave.hotseat.v1",
+      wrap: (envelope: object) => envelope,
+      resume: "resumeHotseat",
+    },
+    {
+      mode: "solo",
+      key: "clave.solo.v1",
+      wrap: (envelope: object) => ({ role: "follow", envelope }),
+      resume: "resumeSolo",
+    },
+  ] as const)("durably ends an Unresumable $mode envelope", ({ mode, key, wrap, resume }) => {
     const storage = installLocalStorage();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const store = useAppStore.getState;
     const previous = storedV6Games.find((game) => game.envelope.state.gameId.startsWith("hot-"))!;
-    const key = `clave.${mode}.v1`;
-    const wrap = (envelope: object) => (mode === "solo" ? { role: "follow", envelope } : envelope);
     storage.setItem(key, JSON.stringify(wrap(previous.envelope)));
 
     store().hydrate();
@@ -298,8 +309,7 @@ describe("browser Resume envelopes", () => {
     );
 
     store().hydrate();
-    if (mode === "solo") store().resumeSolo();
-    else store().resumeHotseat();
+    store()[resume]();
     expect(store()).toMatchObject({
       screen: "home",
       hasHotseatResume: false,
@@ -307,10 +317,43 @@ describe("browser Resume envelopes", () => {
       snapshot: null,
     });
     expect(storage.getItem(key)).toBe(ended);
-    const label = mode === "solo" ? "solo" : "hot-seat";
     expect(warn.mock.calls).toEqual([
-      [`[clave] ${label} save unresumable: Stored state cannot be read by this release.`],
+      [`[clave] ${mode} Resume envelope unresumable: Stored state cannot be read by this release.`],
     ]);
+  });
+
+  it("preserves newer Solo play when a repair starts from stale storage bytes", () => {
+    const storage = installLocalStorage();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const store = useAppStore.getState;
+    const key = "clave.solo.v1";
+    const old = createEnvelope({ seed: testSeed(151), gameId: "solo-stale" });
+    const newer = createEnvelope({ seed: testSeed(152), gameId: "solo-current" });
+    const played = applyEnvelopeAction(newer, { type: "CONFIRM_HAND", role: "lead" });
+    if (!played.ok) throw new Error(played.error.message);
+    const current = JSON.stringify({ role: "follow", envelope: played.envelope });
+    const stale = JSON.stringify({ role: "lead", envelope: { ...old, actions: [null] } });
+
+    // Another tab commits a different dance after this tab has observed the old bytes.
+    storage.setItem(key, stale);
+    const getItem = storage.getItem;
+    vi.spyOn(storage, "getItem").mockImplementation((item) => {
+      const observed = getItem(item);
+      if (item === key && observed === stale) storage.setItem(key, current);
+      return observed;
+    });
+
+    store().hydrate();
+    expect(JSON.parse(storage.getItem(key)!).envelope.state.gameId).toBe("solo-current");
+    expect(storage.getItem(key)).toBe(current);
+    expect(store().savedSoloRole).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+
+    store().hydrate();
+    expect(store().savedSoloRole).toBe("follow");
+    store().resumeSolo();
+    expect(store().snapshot).toMatchObject({ viewerRole: "follow", setupRole: "follow" });
+    expect(storage.getItem(key)).toBe(current);
   });
 
   it("isolates creation, accepted actions and discard across the two browser entries", () => {
