@@ -554,7 +554,7 @@ describe("authoritative room persistence", () => {
     const rooms = new RoomManager(database);
     const lead = rooms.create("lead", true);
     const mintedSeed = (database.getRoom(lead.code)!.envelope as ResumeEnvelope).seed;
-    expect(mintedSeed).toMatch(/^(?:[0-9a-f]{2}){32,}$/);
+    expect(mintedSeed).toMatch(/^[0-9a-f]{64}$/);
     expect((database.getRoom(lead.code)!.envelope as ResumeEnvelope).state.seed).toBe(mintedSeed);
     expect(lead.code.toLowerCase()).not.toContain(mintedSeed);
 

@@ -27,23 +27,24 @@ describe("room seed minting", () => {
     minted.calls.length = 0;
   });
 
-  it("mints at least 256 bits with Node crypto randomness in the new hex encoding", () => {
+  it("mints 32 bytes with Node crypto randomness in the new hex encoding", () => {
     const database = new RoomDatabase(":memory:");
     const rooms = new RoomManager(database);
     const lead = rooms.create("lead", true);
 
     const stored = database.getRoom(lead.code)!;
     const envelope = stored.envelope as ResumeEnvelope;
-    // At least 256 bits were asked of Node crypto while creating this room.
-    expect(minted.calls.some((call) => call.size * 8 >= 256)).toBe(true);
+    // 32 bytes (256 bits) were asked of Node crypto while creating this room.
+    expect(minted.calls.some((call) => call.size === 32)).toBe(true);
     // The stored seed is those minted bytes in the new encoding: lowercase hex,
-    // at least 64 digits, and the same seed the game state carries.
-    expect(envelope.seed).toMatch(/^(?:[0-9a-f]{2}){32,}$/);
-    expect(envelope.seed.length).toBeGreaterThanOrEqual(64);
+    // exactly 64 digits, and the same seed the game state carries. The engine
+    // accepts longer seeds (ADR 0002), but Room creation mints 32 bytes.
+    expect(envelope.seed).toMatch(/^[0-9a-f]{64}$/);
+    expect(envelope.seed.length).toBe(64);
     expect(envelope.state.seed).toBe(envelope.seed);
     const mint = minted.calls.find((call) => call.hex === envelope.seed);
     expect(mint).toBeDefined();
-    expect(mint!.size * 8).toBeGreaterThanOrEqual(256);
+    expect(mint!.size).toBe(32);
     // The seed is a secret of the envelope: neither the room code nor a Snapshot carries it.
     expect(lead.code.toLowerCase()).not.toContain(envelope.seed);
     expect(JSON.stringify(rooms.snapshot(lead.code, "lead", lead.seatToken))).not.toContain(
@@ -59,8 +60,8 @@ describe("room seed minting", () => {
     const second = rooms.create("follow", true);
     const firstSeed = (database.getRoom(first.code)!.envelope as ResumeEnvelope).seed;
     const secondSeed = (database.getRoom(second.code)!.envelope as ResumeEnvelope).seed;
-    expect(firstSeed).toMatch(/^(?:[0-9a-f]{2}){32,}$/);
-    expect(secondSeed).toMatch(/^(?:[0-9a-f]{2}){32,}$/);
+    expect(firstSeed).toMatch(/^[0-9a-f]{64}$/);
+    expect(secondSeed).toMatch(/^[0-9a-f]{64}$/);
     expect(secondSeed).not.toBe(firstSeed);
     database.close();
   });
