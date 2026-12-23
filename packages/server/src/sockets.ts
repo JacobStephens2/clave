@@ -1,8 +1,14 @@
 import type { Server } from "node:http";
-import { ENGINE_VERSION, GameActionSchema, RoleSchema, type Role } from "@clave/engine";
-import { WebSocket, WebSocketServer } from "ws";
+import {
+  ENGINE_VERSION,
+  GameActionSchema,
+  RoleSchema,
+  type PlayerSnapshot,
+  type Role,
+} from "@clave/engine";
+import { WebSocket, WebSocketServer, type RawData } from "ws";
 import { z } from "zod";
-import type { RoomManager } from "./rooms.js";
+import type { RoomManager, SeatCredentials } from "./rooms.js";
 
 // Compact JSON for one action. PLAY_OPEN is the longest: two engine instance
 // ids (`follow-` plus a safe integer) and a safe-integer sequence. `ws` closes
@@ -21,9 +27,44 @@ export const ACTION_FRAME_MAX_BYTES = Buffer.byteLength(
   }),
 );
 
+const AUTH_TIMEOUT_MS = 3_000;
+// Fifty rooms can have a hundred seated players. Leave room for overlapping reconnects.
+const MAX_CONNECTIONS = 200;
+const RELOAD_ROOM = "This game has updated. Reload the page, then reconnect to your room.";
+
+const AuthenticateMessageSchema = z.object({
+  type: z.literal("authenticate"),
+  code: z.string().trim().min(1).toUpperCase(),
+  role: RoleSchema,
+  seatToken: z.string().min(1),
+  engineVersion: z.number().int(),
+});
+
+const ActionMessageSchema = z.object({
+  type: z.literal("action"),
+  sequence: z.number().int().nonnegative(),
+  action: GameActionSchema,
+});
+
+function parseFrame(raw: RawData): unknown {
+  try {
+    return JSON.parse(raw.toString());
+  } catch {
+    // JSON syntax errors can quote the original message, including a seat token.
+    return undefined;
+  }
+}
+
 export function attachGameSockets(server: Server, rooms: RoomManager): WebSocketServer {
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: ACTION_FRAME_MAX_BYTES });
-  const clients = new Map<WebSocket, { code: string; role: Role; seatToken: string }>();
+  const sockets = new WebSocketServer({
+    noServer: true,
+    maxPayload: ACTION_FRAME_MAX_BYTES,
+    verifyClient: (_info, done) => {
+      // ws tracks every upgraded connection, including those awaiting authentication.
+      done(sockets.clients.size < MAX_CONNECTIONS, 503);
+    },
+  });
+  const authenticatedSeats = new Map<WebSocket, SeatCredentials>();
 
   function send(socket: WebSocket, payload: unknown): void {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(payload));
@@ -31,7 +72,7 @@ export function attachGameSockets(server: Server, rooms: RoomManager): WebSocket
 
   function broadcast(code: string): void {
     const snapshots = rooms.snapshotsForRoom(code);
-    for (const [socket, client] of clients) {
+    for (const [socket, client] of authenticatedSeats) {
       if (client.code === code)
         send(socket, { type: "snapshot", snapshot: snapshots[client.role] });
     }
@@ -40,7 +81,7 @@ export function attachGameSockets(server: Server, rooms: RoomManager): WebSocket
   /** Whether a seat's partner has yet to claim their seat, is connected now, or has dropped away. */
   function partnerPresence(code: string, role: Role): "absent" | "connected" | "away" {
     const partner: Role = role === "lead" ? "follow" : "lead";
-    for (const client of clients.values())
+    for (const client of authenticatedSeats.values())
       if (client.code === code && client.role === partner) return "connected";
     try {
       return rooms.availableRole(code) === partner ? "absent" : "away";
@@ -50,45 +91,31 @@ export function attachGameSockets(server: Server, rooms: RoomManager): WebSocket
   }
 
   function broadcastPresence(code: string): void {
-    for (const [socket, client] of clients) {
+    for (const [socket, client] of authenticatedSeats) {
       if (client.code === code)
         send(socket, { type: "presence", partner: partnerPresence(code, client.role) });
     }
   }
 
   server.on("upgrade", (request, socket, head) => {
-    try {
-      const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
-      if (url.pathname !== "/ws") {
-        socket.destroy();
-        return;
-      }
-      // Trim like RoomManager.authenticate does, so the stored code is the
-      // canonical room code and cannot carry whitespace (e.g. a newline)
-      // into log lines or room matching.
-      const code = url.searchParams.get("code")?.trim().toUpperCase() ?? "";
-      const role = RoleSchema.parse(url.searchParams.get("role"));
-      const seatToken = url.searchParams.get("token") ?? "";
-      const clientVersion = Number.parseInt(url.searchParams.get("engineVersion") ?? "0", 10);
-      if (clientVersion !== ENGINE_VERSION)
-        throw new Error("This game has updated. Reload before reconnecting.");
-      rooms.authenticate(code, role, seatToken);
-      sockets.handleUpgrade(request, socket, head, (websocket) => {
-        clients.set(websocket, { code, role, seatToken });
-        sockets.emit("connection", websocket, request);
-      });
-    } catch (error) {
-      socket.write(
-        `HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n${error instanceof Error ? error.message : "Unauthorized"}`,
-      );
+    if (request.url?.split("?", 1)[0] !== "/ws") {
       socket.destroy();
+      return;
     }
+    sockets.handleUpgrade(request, socket, head, (websocket) => {
+      sockets.emit("connection", websocket, request);
+    });
   });
 
-  sockets.on("connection", (socket) => {
-    const client = clients.get(socket);
+  sockets.on("connection", (socket, request) => {
+    let client: SeatCredentials | undefined;
+    const authTimer = setTimeout(
+      () => socket.close(4408, "Seat credentials timed out."),
+      AUTH_TIMEOUT_MS,
+    );
     function dropClient(): void {
-      if (client && clients.delete(socket)) broadcastPresence(client.code);
+      clearTimeout(authTimer);
+      if (client && authenticatedSeats.delete(socket)) broadcastPresence(client.code);
     }
     // Every connection gets an `error` listener, seated or not: an
     // unhandled `error` throws, and with no uncaughtException handler one
@@ -107,30 +134,60 @@ export function attachGameSockets(server: Server, rooms: RoomManager): WebSocket
       ))
         console.error(
           client
-            ? `[clave] seat socket error in room ${client.code}: ${error.message}`
-            : `[clave] seat socket error: ${error.message}`,
+            ? `[clave] seat socket error in room ${client.code}`
+            : "[clave] seat socket error before authentication",
         );
       dropClient();
       if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)
         socket.terminate();
     });
-    if (!client) return socket.close(4401, "Seat credentials missing");
-    send(socket, {
-      type: "snapshot",
-      snapshot: rooms.snapshot(client.code, client.role, client.seatToken),
-    });
-    broadcastPresence(client.code);
+    socket.on("close", dropClient);
 
-    socket.on("message", (raw) => {
+    // Old tabs can read a WebSocket close reason but cannot read an HTTP upgrade error.
+    if (request.url?.includes("?")) {
+      clearTimeout(authTimer);
+      socket.close(4409, RELOAD_ROOM);
+      return;
+    }
+
+    socket.on("message", (raw, isBinary) => {
+      if (socket.readyState !== WebSocket.OPEN) return;
+      if (!client) {
+        clearTimeout(authTimer);
+        const credentials = AuthenticateMessageSchema.safeParse(
+          isBinary ? undefined : parseFrame(raw),
+        );
+        if (!credentials.success) return socket.close(4401, "Seat credentials are required.");
+        if (credentials.data.engineVersion !== ENGINE_VERSION)
+          return socket.close(4409, RELOAD_ROOM);
+
+        const { code, role, seatToken } = credentials.data;
+        let snapshot: PlayerSnapshot;
+        try {
+          snapshot = rooms.snapshot(code, role, seatToken);
+        } catch {
+          return socket.close(4401, "This device could not reconnect to that seat.");
+        }
+        client = { code, role, seatToken };
+        authenticatedSeats.set(socket, client);
+        send(socket, { type: "snapshot", snapshot });
+        broadcastPresence(code);
+        return;
+      }
+
+      const message = ActionMessageSchema.safeParse(parseFrame(raw));
+      if (!message.success) {
+        send(socket, { type: "error", message: "Invalid room action." });
+        return;
+      }
       try {
-        const message = z
-          .object({
-            type: z.literal("action"),
-            sequence: z.number().int().nonnegative(),
-            action: GameActionSchema,
-          })
-          .parse(JSON.parse(raw.toString()));
-        rooms.action(client.code, client.role, client.seatToken, message.sequence, message.action);
+        rooms.action(
+          client.code,
+          client.role,
+          client.seatToken,
+          message.data.sequence,
+          message.data.action,
+        );
         broadcast(client.code);
       } catch (error) {
         send(socket, {
@@ -139,7 +196,6 @@ export function attachGameSockets(server: Server, rooms: RoomManager): WebSocket
         });
       }
     });
-    socket.on("close", dropClient);
   });
 
   return sockets;

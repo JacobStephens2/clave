@@ -64,6 +64,34 @@ async function danceUntilTheFloorIsSet(screens: readonly Page[]) {
   throw new Error("Four 8-counts without a Position in hand: the deal cannot be danced.");
 }
 
+test("reclaims the same seat after a reconnect misses the authentication deadline", async ({
+  page,
+}) => {
+  let attempts = 0;
+  let disconnect: (() => Promise<void>) | undefined;
+  await page.routeWebSocket("**/ws", (socket) => {
+    socket.connectToServer();
+    attempts += 1;
+    if (attempts === 1) disconnect = () => socket.close({ code: 1012 });
+    // The first reconnect opens, but its credentials never reach the server.
+    if (attempts === 2) socket.onMessage(() => {});
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /Two devices/ }).click();
+  await page.getByRole("button", { name: "Create room" }).click();
+  const status = page.locator(".connection-status");
+  await expect(status).toHaveAttribute("data-connection", "connected");
+  const code = await page.locator(".room-code strong").innerText();
+
+  expect(disconnect).toBeDefined();
+  await disconnect?.();
+  await expect(status).toHaveAttribute("data-connection", "reconnecting");
+  await expect(status).toHaveAttribute("data-connection", "connected", { timeout: 10_000 });
+  await expect(page.locator(".room-code strong")).toHaveText(code);
+  expect(attempts).toBe(3);
+});
+
 test("keeps two authoritative screens synchronized through reload and song end", async ({
   browser,
 }) => {
@@ -73,6 +101,24 @@ test("keeps two authoritative screens synchronized through reload and song end",
   const followContext: BrowserContext = await browser.newContext();
   const lead = await leadContext.newPage();
   const follow = await followContext.newPage();
+  const leadConnections: Array<{ hasQuery: boolean; firstMessage: string }> = [];
+  const followConnections: typeof leadConnections = [];
+  for (const [page, connections] of [
+    [lead, leadConnections],
+    [follow, followConnections],
+  ] as const) {
+    page.on("websocket", (socket) => {
+      const url = new URL(socket.url());
+      if (url.pathname !== "/ws") return;
+      socket.once("framesent", ({ payload }) => {
+        connections.push({
+          hasQuery: Boolean(url.search),
+          firstMessage: (JSON.parse(String(payload)) as { type: string }).type,
+        });
+      });
+    });
+  }
+  const authenticated = { hasQuery: false, firstMessage: "authenticate" };
 
   await lead.goto("/");
   await lead.getByRole("button", { name: /Two devices/ }).click();
@@ -101,6 +147,8 @@ test("keeps two authoritative screens synchronized through reload and song end",
   );
   await expect(leadStatus).toHaveAttribute("data-partner", "connected");
   await expect(lead.getByText("Invite your partner")).toHaveCount(0);
+  expect(leadConnections).toEqual([authenticated]);
+  expect(followConnections).toEqual([authenticated]);
 
   await lead.getByRole("button", { name: "Keep this hand" }).click();
   await follow.getByRole("button", { name: "Keep this hand" }).click();
@@ -139,6 +187,7 @@ test("keeps two authoritative screens synchronized through reload and song end",
         "data-partner",
         "connected",
       );
+      expect(leadConnections).toEqual([authenticated, authenticated]);
     }
   }
 
