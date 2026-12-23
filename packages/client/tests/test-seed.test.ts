@@ -14,7 +14,7 @@ describe("the fixed test seed", () => {
     for (const label of [0, 7, 42, 151, 0xab, 1031]) {
       expect(testSeed(label)).toMatch(/^[0-9a-f]{64}$/);
     }
-    expect(testSeed(0xab)).toBe("ab".padStart(64, "0"));
+    expect(testSeed(0xab)).toBe("00000000000000000000000000000000000000000000000000000000000000ab");
   });
 
   it("encodes a label exactly as the golden replays encode theirs", () => {

@@ -47,26 +47,30 @@ describe("the hot-seat store", () => {
 
   it("mints a new game's seed from a full 256 bits of Web Crypto", () => {
     installLocalStorage();
-    const drawByteLengths: number[] = [];
+    const draws: Uint8Array[] = [];
     vi.stubGlobal("crypto", {
       getRandomValues: (values: Uint8Array) => {
-        drawByteLengths.push(values.byteLength);
         // A distinct value per byte, so the seed must carry every byte drawn, in order.
         // Bytes past 9 exercise the a-f letters an uppercase encoding would break.
         for (let i = 0; i < values.length; i++) values[i] = i;
+        draws.push(Uint8Array.from(values));
         return values;
       },
     });
     useAppStore.getState().newHotseat();
     const { envelope } = useAppStore.getState();
     expect(envelope).not.toBeNull();
-    // Item 0 is the seed draw (the game-ID draw follows it): one 32-byte Web Crypto
-    // draw, every byte in the seed as lowercase hex - not a 32-bit draw expanded into
-    // the encoding, and not one drawn byte repeated to width.
-    expect(drawByteLengths[0]).toBe(32);
+    // The seed is this literal, the lowercase hex of one 32-byte Web Crypto draw.
+    // Which draw is the seed does not matter: the game-id draw is a different width.
+    // A shorter draw expanded to width, or one drawn byte repeated, cannot be this.
     const drawnSeed = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
     expect(envelope!.state.seed).toBe(drawnSeed);
     expect(envelope!.seed).toBe(drawnSeed);
+    const seedDraw = draws.find(
+      (bytes) =>
+        [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("") === drawnSeed,
+    );
+    expect(seedDraw?.byteLength).toBe(32);
     const saved = JSON.parse(localStorage.getItem("clave.hotseat.v1")!) as {
       seed: string;
       state: { seed: string };
