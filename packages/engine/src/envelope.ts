@@ -36,6 +36,7 @@ const ROLES: Role[] = ["lead", "follow"];
 const INVALID = "Stored resume envelope is invalid.";
 const CONTENT_MISMATCH = "Stored content does not match its hash.";
 const UNREADABLE = "Stored state cannot be read by this release.";
+const SEED_IN_GAME_ID = "A stored game identifier carries a shuffle seed.";
 
 // Read first. The rest of a stored envelope stays unknown until its turn to be read. The seed
 // is read in its own turn: a previous engine version's numeric seed must not fail this frame,
@@ -116,6 +117,8 @@ export function rehydrateEnvelope(stored: unknown): Rehydration {
   const content = verifiedContent(frame.data.contentBytes, frame.data.contentHash);
   if (!content) return unresumable(stored, CONTENT_MISMATCH);
   const state = readableState(frame.data.state, content);
+  if (state && seedFreeGameId(stored, state.gameId) === undefined)
+    return unresumable(stored, SEED_IN_GAME_ID);
   // A previous version's state carries its numeric seed and shuffle state, which this release
   // cannot read: the game ends as Unresumable rather than continuing on the new stream.
   if (frame.data.engineVersion !== ENGINE_VERSION)
@@ -155,6 +158,8 @@ function verifyByReplay(
   const origin = ReplayOriginSchema.optional().safeParse(frame.origin);
   if (!origin.success)
     return replayMismatch(frame, state, "The stored replay origin cannot be read.");
+  if (origin.data && seedFreeGameId(frame, origin.data.state.gameId) === undefined)
+    return unresumable(frame, SEED_IN_GAME_ID);
   let replay: ApplyResult;
   try {
     const start =
@@ -218,12 +223,15 @@ function upgraded(frame: StoredFrame, state: GameState): Rehydration {
 /**
  * Ends the stored game: its stored state when the content verifies and the state reads,
  * otherwise a new game on the bundled content, marked unresumable with `reason`.
+ * A seed-bearing identifier ends the game as Unresumable. Replace any unsafe identifier
+ * on its terminal state before sharing a Snapshot or copying the state to the replay origin.
  */
 function unresumable(stored: unknown, reason: string): Rehydration {
   const base = readableStoredGame(stored) ?? createEnvelope(newGameOptions(stored));
   const state: GameState = {
     ...base.state,
     engineVersion: ENGINE_VERSION,
+    gameId: seedFreeGameId(stored, base.state.gameId, base.state.seed) ?? "unresumable",
     status: "unresumable",
     phase: "terminal",
     terminalReason: reason,
@@ -255,13 +263,30 @@ function newGameOptions(stored: unknown): { seed: ShuffleSeed; gameId?: string }
     typeof rawSeed === "string" && ShuffleSeedSchema.safeParse(rawSeed).success
       ? rawSeed
       : REPLACEMENT_SEED;
-  const gameId = GameStateSchema.shape.gameId.safeParse(field(field(stored, "state"), "gameId"));
-  // The replacement game is built from these options, and building one refuses an identifier
-  // carrying the seed. Drop such an identifier here, or ending this stored game as
-  // Unresumable would throw instead.
-  const usable =
-    gameId.success && !gameId.data.toLowerCase().includes(seed) ? gameId.data : undefined;
-  return { seed, ...(usable !== undefined ? { gameId: usable } : {}) };
+  const gameId = seedFreeGameId(stored, field(field(stored, "state"), "gameId"), seed);
+  return { seed, ...(gameId !== undefined ? { gameId } : {}) };
+}
+
+function seedFreeGameId(
+  stored: unknown,
+  gameId: unknown,
+  replacementSeed?: ShuffleSeed,
+): string | undefined {
+  const parsed = GameStateSchema.shape.gameId.safeParse(gameId);
+  if (!parsed.success) return undefined;
+  const identifier = parsed.data.toLowerCase();
+  const seeds = [
+    field(stored, "seed"),
+    field(field(stored, "state"), "seed"),
+    field(field(field(stored, "origin"), "state"), "seed"),
+    replacementSeed,
+  ];
+  const carriesSeed = seeds.some((seed) => {
+    if (typeof seed !== "string") return false;
+    const candidate = seed.toLowerCase();
+    return ShuffleSeedSchema.safeParse(candidate).success && identifier.includes(candidate);
+  });
+  return carriesSeed ? undefined : parsed.data;
 }
 
 /**
