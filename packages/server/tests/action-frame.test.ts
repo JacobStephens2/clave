@@ -182,7 +182,7 @@ describe("seat socket action frames", () => {
     const { socket, incoming } = openSocket(url);
     const closed = awaitClose(socket);
     await awaitOpen(socket);
-    expect(await closed).toEqual({ code: 4401, reason: expect.stringMatching(/timed out/i) });
+    expect(await closed).toEqual({ code: 4408, reason: expect.stringMatching(/timed out/i) });
     expect(incoming.pending()).toEqual([]);
   });
 

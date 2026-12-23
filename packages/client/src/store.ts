@@ -147,8 +147,15 @@ export const useAppStore = create<AppStore>((set, get) => {
     socket = connectingSocket;
     connectingSocket.addEventListener("open", () => {
       if (socket !== connectingSocket) return;
+      const { code, role, seatToken } = seat;
       connectingSocket.send(
-        JSON.stringify({ type: "authenticate", ...seat, engineVersion: ENGINE_VERSION }),
+        JSON.stringify({
+          type: "authenticate",
+          code,
+          role,
+          seatToken,
+          engineVersion: ENGINE_VERSION,
+        }),
       );
     });
     connectingSocket.addEventListener("message", (event) => {

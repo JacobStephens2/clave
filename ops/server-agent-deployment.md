@@ -180,12 +180,41 @@ Certbot may create a separate `*-le-ssl.conf`; that is normal. Inspect the final
 port-443 vhost and confirm that it retains both proxy mappings, especially the
 `/ws` rule with `upgrade=websocket` before the `/` rule.
 
-Before rolling out first-message WebSocket authentication, apply the template's
-`SetEnvIf` and both `CustomLog` directives to the enabled HTTP and HTTPS Clave
-vhosts. Reload Apache after `apache2ctl configtest`. A tab already open at the
-time of rollout still puts its seat token in its first reconnect URL. To check
-the log format, request `/ws?token=faux-seat-token` and verify that the access
-log shows `/ws` without the query.
+Before merging the first-message WebSocket authentication change, apply the
+template's `SetEnvIf` and both `CustomLog` directives to the enabled HTTP and
+HTTPS Clave vhosts. The merge triggers an automatic app release. Reload Apache
+after `apache2ctl configtest`. An already open tab can still put its seat token
+in its first reconnect URL. Run this check on the Apache host to verify that
+both vhosts log the upgrade without the faux token.
+
+```sh
+sudo bash <<'BASH'
+set -euo pipefail
+log=/var/log/apache2/clave-access.log
+start=$(( $(stat -c %s "$log") + 1 ))
+agent="clave-ws-log-check-$(date +%s%N)"
+token="faux-seat-token-$(date +%s%N)"
+for scheme in http https; do
+  port=80
+  if [[ "$scheme" == https ]]; then port=443; fi
+  curl --silent --noproxy '*' --http1.1 --max-time 4 \
+    --resolve "clave.dance:$port:127.0.0.1" --user-agent "$agent" \
+    --header 'Connection: Upgrade' --header 'Upgrade: websocket' \
+    --header 'Sec-WebSocket-Version: 13' \
+    --header 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+    --output /dev/null \
+    "$scheme://clave.dance/ws?code=FAUX&role=lead&token=$token&engineVersion=7" \
+    || [[ $? == 28 ]]
+done
+for attempt in {1..10}; do
+  lines=$(tail -c "+$start" "$log" | awk -v agent="$agent" 'index($0, agent)')
+  if [[ $(wc -l <<< "$lines") == 2 ]]; then break; fi
+  sleep 0.2
+done
+[[ $(wc -l <<< "$lines") == 2 ]]
+[[ "$lines" != *"$token"* ]]
+BASH
+```
 
 ## 5. Enable and prove verified backups
 

@@ -64,7 +64,7 @@ export function attachGameSockets(server: Server, rooms: RoomManager): WebSocket
       done(sockets.clients.size < MAX_CONNECTIONS, 503);
     },
   });
-  const clients = new Map<WebSocket, SeatCredentials>();
+  const authenticatedSeats = new Map<WebSocket, SeatCredentials>();
 
   function send(socket: WebSocket, payload: unknown): void {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(payload));
@@ -72,7 +72,7 @@ export function attachGameSockets(server: Server, rooms: RoomManager): WebSocket
 
   function broadcast(code: string): void {
     const snapshots = rooms.snapshotsForRoom(code);
-    for (const [socket, client] of clients) {
+    for (const [socket, client] of authenticatedSeats) {
       if (client.code === code)
         send(socket, { type: "snapshot", snapshot: snapshots[client.role] });
     }
@@ -81,7 +81,7 @@ export function attachGameSockets(server: Server, rooms: RoomManager): WebSocket
   /** Whether a seat's partner has yet to claim their seat, is connected now, or has dropped away. */
   function partnerPresence(code: string, role: Role): "absent" | "connected" | "away" {
     const partner: Role = role === "lead" ? "follow" : "lead";
-    for (const client of clients.values())
+    for (const client of authenticatedSeats.values())
       if (client.code === code && client.role === partner) return "connected";
     try {
       return rooms.availableRole(code) === partner ? "absent" : "away";
@@ -91,7 +91,7 @@ export function attachGameSockets(server: Server, rooms: RoomManager): WebSocket
   }
 
   function broadcastPresence(code: string): void {
-    for (const [socket, client] of clients) {
+    for (const [socket, client] of authenticatedSeats) {
       if (client.code === code)
         send(socket, { type: "presence", partner: partnerPresence(code, client.role) });
     }
@@ -110,12 +110,12 @@ export function attachGameSockets(server: Server, rooms: RoomManager): WebSocket
   sockets.on("connection", (socket, request) => {
     let client: SeatCredentials | undefined;
     const authTimer = setTimeout(
-      () => socket.close(4401, "Seat credentials timed out."),
+      () => socket.close(4408, "Seat credentials timed out."),
       AUTH_TIMEOUT_MS,
     );
     function dropClient(): void {
       clearTimeout(authTimer);
-      if (client && clients.delete(socket)) broadcastPresence(client.code);
+      if (client && authenticatedSeats.delete(socket)) broadcastPresence(client.code);
     }
     // Every connection gets an `error` listener, seated or not: an
     // unhandled `error` throws, and with no uncaughtException handler one
@@ -169,7 +169,7 @@ export function attachGameSockets(server: Server, rooms: RoomManager): WebSocket
           return socket.close(4401, "This device could not reconnect to that seat.");
         }
         client = { code, role, seatToken };
-        clients.set(socket, client);
+        authenticatedSeats.set(socket, client);
         send(socket, { type: "snapshot", snapshot });
         broadcastPresence(code);
         return;

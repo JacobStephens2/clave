@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { applyEnvelopeAction, createEnvelope } from "@clave/engine";
+import { ENGINE_VERSION, applyEnvelopeAction, createEnvelope } from "@clave/engine";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import storedV6Raw from "../../engine/fixtures/stored-v6-envelopes.json" with { type: "json" };
 import { useAppStore } from "../src/store.js";
@@ -21,6 +21,32 @@ afterEach(() => {
   useAppStore.getState().leaveGame();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe("the online room store", () => {
+  it("sends only the saved seat credentials in the authentication message", () => {
+    const storage = installLocalStorage();
+    const seat = { code: "ROOM", role: "lead", seatToken: "test-seat" };
+    storage.setItem(
+      "clave.onlineSeat.v1",
+      JSON.stringify({ ...seat, type: "seat-hint", cachedLabel: "My room" }),
+    );
+    const send = vi.fn<(message: string) => void>();
+    const socket = Object.assign(new EventTarget(), { send, close: vi.fn() });
+    vi.stubGlobal("WebSocket", function FakeWebSocket() {
+      return socket;
+    });
+
+    useAppStore.getState().resumeOnline();
+    socket.dispatchEvent(new Event("open"));
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(send.mock.calls[0]![0])).toEqual({
+      type: "authenticate",
+      ...seat,
+      engineVersion: ENGINE_VERSION,
+    });
+  });
 });
 
 describe("the hot-seat store", () => {
