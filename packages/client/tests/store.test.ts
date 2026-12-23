@@ -42,24 +42,29 @@ describe("the hot-seat store", () => {
 
   it("mints a new game's seed from a full 256 bits of Web Crypto", () => {
     installLocalStorage();
+    const draws: number[] = [];
     vi.stubGlobal("crypto", {
       getRandomValues: (values: Uint8Array | Uint32Array) => {
-        values.fill(7);
+        draws.push(values.byteLength);
+        // 0xab exercises the a-f letters: an uppercase encoding would read "AB".
+        values.fill(0xab);
         return values;
       },
     });
     useAppStore.getState().newHotseat();
     const { envelope } = useAppStore.getState();
     expect(envelope).not.toBeNull();
-    // The 32 bytes drawn, hex-encoded - not a 32-bit draw expanded into the encoding.
-    expect(envelope!.state.seed).toBe("07".repeat(32));
-    expect(envelope!.seed).toBe("07".repeat(32));
+    // One 32-byte Web Crypto draw, lowercase hex - not a 32-bit draw expanded into the
+    // encoding, and not a shorter draw repeated to width.
+    expect(draws[0]).toBe(32);
+    expect(envelope!.state.seed).toBe("ab".repeat(32));
+    expect(envelope!.seed).toBe("ab".repeat(32));
     const saved = JSON.parse(localStorage.getItem("clave.hotseat.v1")!) as {
       seed: string;
       state: { seed: string };
     };
-    expect(saved.seed).toBe("07".repeat(32));
-    expect(saved.state.seed).toBe("07".repeat(32));
+    expect(saved.seed).toBe("ab".repeat(32));
+    expect(saved.state.seed).toBe("ab".repeat(32));
   });
 
   it("upgrades a readable prior version on direct Hot-seat Resume", () => {
@@ -101,6 +106,31 @@ describe("the hot-seat store", () => {
     store().hydrate();
     expect(store().hasHotseatResume).toBe(true);
     expect(storage.getItem(key)).toBe(upgraded);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends a previous engine version on direct Hot-seat Resume and stops offering it", () => {
+    const storage = installLocalStorage();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const store = useAppStore.getState;
+    const previous = storedV6Games.find((game) => game.envelope.state.gameId.startsWith("hot-"))!;
+    const key = "clave.hotseat.v1";
+    storage.setItem(key, JSON.stringify(previous.envelope));
+
+    // No hydrate first: the Resume click itself meets the previous version's save.
+    store().resumeHotseat();
+    expect(store()).toMatchObject({ screen: "home", hasHotseatResume: false, snapshot: null });
+    const ended = JSON.parse(storage.getItem(key)!) as {
+      state: { gameId: string; status: string; terminalReason: string };
+    };
+    expect(ended.state).toMatchObject({
+      gameId: previous.envelope.state.gameId,
+      status: "unresumable",
+      terminalReason: "Stored state cannot be read by this release.",
+    });
+
+    store().hydrate();
+    expect(store().hasHotseatResume).toBe(false);
     expect(warn).toHaveBeenCalledTimes(1);
   });
 

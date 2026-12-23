@@ -8,6 +8,15 @@ const replays = JSON.parse(
 ) as { id: string; seed: string }[];
 
 describe("the fixed test seed", () => {
+  it("is a 32-byte lowercase hex shuffle stream seed", () => {
+    // The form new hot-seat games mint (ADR 0002), fixed here so deals repeat. Label
+    // 0xab exercises the a-f letters an uppercase encoding would break.
+    for (const label of [0, 7, 42, 151, 0xab, 1031]) {
+      expect(testSeed(label)).toMatch(/^[0-9a-f]{64}$/);
+    }
+    expect(testSeed(0xab)).toBe("ab".padStart(64, "0"));
+  });
+
   it("encodes a label exactly as the golden replays encode theirs", () => {
     expect(replays.length).toBeGreaterThan(0);
     for (const replay of replays) {
