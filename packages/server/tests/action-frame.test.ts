@@ -26,16 +26,7 @@ describe("seat socket action frames", () => {
     database = undefined;
   });
 
-  async function seatedLead(codeSuffix = ""): Promise<{
-    rooms: RoomManager;
-    socket: WebSocket;
-    incoming: ReturnType<typeof messageQueue>;
-    code: string;
-    seatToken: string;
-    url: string;
-    followUrl: string;
-    serverSockets: WebSocket[];
-  }> {
+  async function startRoom() {
     database = new RoomDatabase(":memory:");
     const rooms = new RoomManager(database);
     const lead = rooms.create("lead", true);
@@ -49,38 +40,47 @@ describe("seat socket action frames", () => {
     });
     const address = httpServer.address();
     if (address === null || typeof address === "string") throw new Error("expected a TCP port");
-    const url = seatUrl(address.port, lead, codeSuffix);
-    const followUrl = seatUrl(address.port, follow);
+    return { rooms, lead, follow, url: `ws://127.0.0.1:${address.port}/ws`, serverSockets };
+  }
+
+  function openSocket(url: string) {
     const socket = new WebSocket(url);
     openSockets.push(socket);
-    const incoming = messageQueue(socket);
+    return { socket, incoming: messageQueue(socket) };
+  }
+
+  function authMessage(seat: SeatCredentials) {
+    return JSON.stringify({ type: "authenticate", ...seat, engineVersion: ENGINE_VERSION });
+  }
+
+  async function seatedLead(codeSuffix = "") {
+    const { rooms, lead, follow, url, serverSockets } = await startRoom();
+    const { socket, incoming } = openSocket(url);
     await awaitOpen(socket);
+    socket.send(authMessage({ ...lead, code: lead.code + codeSuffix }));
     return {
       rooms,
       socket,
       incoming,
       code: lead.code,
       seatToken: lead.seatToken,
+      lead,
+      follow,
       url,
-      followUrl,
       serverSockets,
     };
-  }
-
-  function seatUrl(port: number, seat: SeatCredentials, codeSuffix = ""): string {
-    const query = new URLSearchParams({
-      code: seat.code + codeSuffix,
-      role: seat.role,
-      token: seat.seatToken,
-      engineVersion: String(ENGINE_VERSION),
-    });
-    return `ws://127.0.0.1:${port}/ws?${query}`;
   }
 
   function awaitOpen(socket: WebSocket): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       socket.once("open", () => resolve());
       socket.once("error", (error) => reject(error));
+    });
+  }
+
+  function awaitClose(socket: WebSocket): Promise<{ code: number; reason: string }> {
+    return new Promise((resolve) => {
+      socket.once("close", (code, reason) => resolve({ code, reason: String(reason) }));
     });
   }
 
@@ -117,6 +117,91 @@ describe("seat socket action frames", () => {
     type: "action",
     sequence: 0,
     action: { type: "CONFIRM_HAND", role: "lead" },
+  });
+
+  it("tells an old client to reload without sending its snapshot", async () => {
+    const { lead, url } = await startRoom();
+    const query = new URLSearchParams({
+      code: lead.code,
+      role: lead.role,
+      token: lead.seatToken,
+      engineVersion: String(ENGINE_VERSION),
+    });
+    const { socket, incoming } = openSocket(`${url}?${query}`);
+    const firstEvent = await Promise.race([
+      incoming.nextMessage().then((message) => ({ type: (message as { type: string }).type })),
+      awaitClose(socket).then((closed) => ({ type: "close", ...closed })),
+    ]);
+    expect(firstEvent).toEqual({
+      type: "close",
+      code: 4409,
+      reason: expect.stringMatching(/reload/i),
+    });
+    expect(incoming.pending()).toEqual([]);
+
+    const reloaded = openSocket(url);
+    await awaitOpen(reloaded.socket);
+    reloaded.socket.send(authMessage(lead));
+    expect(await reloaded.incoming.nextMessage()).toMatchObject({
+      type: "snapshot",
+      snapshot: { viewerRole: "lead", sequence: 0 },
+    });
+  });
+
+  it.each([
+    [
+      "a wrong token",
+      (lead: SeatCredentials) => authMessage({ ...lead, seatToken: "wrong-token" }),
+      4401,
+    ],
+    ["malformed JSON", (lead: SeatCredentials) => lead.seatToken + "{", 4401],
+    ["an action", () => legalAction, 4401],
+    [
+      "an oversized message",
+      (lead: SeatCredentials) => authMessage(lead).padEnd(ACTION_FRAME_MAX_BYTES + 1),
+      1009,
+    ],
+  ] as const)("rejects %s as the first message", async (_name, firstMessage, closeCode) => {
+    const { rooms, lead, url } = await startRoom();
+    const { socket, incoming } = openSocket(url);
+    const closed = awaitClose(socket);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await awaitOpen(socket);
+    socket.send(firstMessage(lead));
+    socket.send(authMessage(lead));
+    const result = await closed;
+    expect(result.code).toBe(closeCode);
+    expect(result.reason).not.toContain(lead.seatToken);
+    expect(log).not.toHaveBeenCalled();
+    expect(incoming.pending()).toEqual([]);
+    expect(rooms.snapshot(lead.code, "lead", lead.seatToken).sequence).toBe(0);
+  });
+
+  it("closes a connection that never sends credentials", async () => {
+    const { url } = await startRoom();
+    const { socket, incoming } = openSocket(url);
+    const closed = awaitClose(socket);
+    await awaitOpen(socket);
+    expect(await closed).toEqual({ code: 4401, reason: expect.stringMatching(/timed out/i) });
+    expect(incoming.pending()).toEqual([]);
+  });
+
+  it("counts sockets waiting for credentials toward the connection limit", async () => {
+    const { url, lead } = await startRoom();
+    const pending = Array.from({ length: 200 }, () => openSocket(url).socket);
+    await Promise.all(pending.map(awaitOpen));
+    await expect(awaitOpen(openSocket(url).socket)).rejects.toThrow(
+      "Unexpected server response: 503",
+    );
+
+    const first = pending[0]!;
+    const closed = awaitClose(first);
+    first.close();
+    await closed;
+    const admitted = openSocket(url);
+    await awaitOpen(admitted.socket);
+    admitted.socket.send(authMessage(lead));
+    expect(await admitted.incoming.nextMessage()).toMatchObject({ type: "snapshot" });
   });
 
   it("applies a legal action from the seated player", async () => {
@@ -257,7 +342,7 @@ describe("seat socket action frames", () => {
   });
 
   it("closes a frame declaring a length over 2^53 - 1 and keeps serving", async () => {
-    const { rooms, socket, incoming, code, seatToken, url } = await seatedLead();
+    const { rooms, socket, incoming, code, seatToken, url, lead } = await seatedLead();
     await incoming.nextMessage();
     await incoming.nextMessage();
 
@@ -277,11 +362,10 @@ describe("seat socket action frames", () => {
     expect(await closed).toBe(1009);
     expect(rooms.snapshot(code, "lead", seatToken).sequence).toBe(0);
 
-    const second = new WebSocket(url);
-    openSockets.push(second);
-    const secondIncoming = messageQueue(second);
-    await awaitOpen(second);
-    expect(await secondIncoming.nextMessage()).toMatchObject({
+    const second = openSocket(url);
+    await awaitOpen(second.socket);
+    second.socket.send(authMessage(lead));
+    expect(await second.incoming.nextMessage()).toMatchObject({
       type: "snapshot",
       snapshot: { sequence: 0 },
     });
@@ -318,21 +402,18 @@ describe("seat socket action frames", () => {
 
     expect(await closed).toBe(1007);
     expect(errorSpy).toHaveBeenCalledTimes(1);
-    expect(errorSpy).toHaveBeenCalledWith(
-      `[clave] seat socket error in room ${code}: Invalid WebSocket frame: invalid UTF-8 sequence`,
-    );
+    expect(errorSpy).toHaveBeenCalledWith(`[clave] seat socket error in room ${code}`);
   });
 
   it("ends only the errored connection and removes its client entry", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { socket, incoming, code, followUrl, serverSockets } = await seatedLead();
+    const { socket, incoming, code, seatToken, url, follow, serverSockets } = await seatedLead();
     await incoming.nextMessage();
     await incoming.nextMessage();
 
-    const followSocket = new WebSocket(followUrl);
-    openSockets.push(followSocket);
-    const followIncoming = messageQueue(followSocket);
+    const { socket: followSocket, incoming: followIncoming } = openSocket(url);
     await awaitOpen(followSocket);
+    followSocket.send(authMessage(follow));
     await followIncoming.nextMessage();
     expect(await followIncoming.nextMessage()).toMatchObject({
       type: "presence",
@@ -356,12 +437,10 @@ describe("seat socket action frames", () => {
     const closed = new Promise<number>((resolve) => {
       socket.once("close", (closeCode) => resolve(closeCode));
     });
-    serverSockets[0]!.emit("error", new Error("socket exploded"));
+    serverSockets[0]!.emit("error", new Error(`socket error with sensitive data: ${seatToken}`));
 
     expect(await closed).toBe(1006);
-    expect(errorSpy).toHaveBeenCalledWith(
-      `[clave] seat socket error in room ${code}: socket exploded`,
-    );
+    expect(errorSpy).toHaveBeenCalledWith(`[clave] seat socket error in room ${code}`);
     expect(await followIncoming.nextMessage()).toMatchObject({
       type: "presence",
       partner: "away",

@@ -180,6 +180,13 @@ Certbot may create a separate `*-le-ssl.conf`; that is normal. Inspect the final
 port-443 vhost and confirm that it retains both proxy mappings, especially the
 `/ws` rule with `upgrade=websocket` before the `/` rule.
 
+Before rolling out first-message WebSocket authentication, apply the template's
+`SetEnvIf` and both `CustomLog` directives to the enabled HTTP and HTTPS Clave
+vhosts. Reload Apache after `apache2ctl configtest`. A tab already open at the
+time of rollout still puts its seat token in its first reconnect URL. To check
+the log format, request `/ws?token=faux-seat-token` and verify that the access
+log shows `/ws` without the query.
+
 ## 5. Enable and prove verified backups
 
 After the application has created its SQLite database:

@@ -73,6 +73,24 @@ test("keeps two authoritative screens synchronized through reload and song end",
   const followContext: BrowserContext = await browser.newContext();
   const lead = await leadContext.newPage();
   const follow = await followContext.newPage();
+  const leadConnections: Array<{ hasQuery: boolean; firstMessage: string }> = [];
+  const followConnections: typeof leadConnections = [];
+  for (const [page, connections] of [
+    [lead, leadConnections],
+    [follow, followConnections],
+  ] as const) {
+    page.on("websocket", (socket) => {
+      const url = new URL(socket.url());
+      if (url.pathname !== "/ws") return;
+      socket.once("framesent", ({ payload }) => {
+        connections.push({
+          hasQuery: Boolean(url.search),
+          firstMessage: (JSON.parse(String(payload)) as { type: string }).type,
+        });
+      });
+    });
+  }
+  const authenticated = { hasQuery: false, firstMessage: "authenticate" };
 
   await lead.goto("/");
   await lead.getByRole("button", { name: /Two devices/ }).click();
@@ -101,6 +119,8 @@ test("keeps two authoritative screens synchronized through reload and song end",
   );
   await expect(leadStatus).toHaveAttribute("data-partner", "connected");
   await expect(lead.getByText("Invite your partner")).toHaveCount(0);
+  expect(leadConnections).toEqual([authenticated]);
+  expect(followConnections).toEqual([authenticated]);
 
   await lead.getByRole("button", { name: "Keep this hand" }).click();
   await follow.getByRole("button", { name: "Keep this hand" }).click();
@@ -139,6 +159,7 @@ test("keeps two authoritative screens synchronized through reload and song end",
         "data-partner",
         "connected",
       );
+      expect(leadConnections).toEqual([authenticated, authenticated]);
     }
   }
 

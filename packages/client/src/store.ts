@@ -110,7 +110,6 @@ function closeSocket(): void {
   const previous = socket;
   socket = null;
   previous?.close();
-  reconnectAttempt = 0;
 }
 
 export const useAppStore = create<AppStore>((set, get) => {
@@ -137,36 +136,37 @@ export const useAppStore = create<AppStore>((set, get) => {
 
   const connectOnline = (seat: OnlineSeat, reconnecting = false): void => {
     closeSocket();
+    if (!reconnecting) reconnectAttempt = 0;
     set({
       connection: reconnecting ? "reconnecting" : "connecting",
       partnerPresence: null,
       error: null,
     });
     const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-    const query = new URLSearchParams({
-      code: seat.code,
-      role: seat.role,
-      token: seat.seatToken,
-      engineVersion: String(ENGINE_VERSION),
-    });
-    const connectingSocket = new WebSocket(`${protocol}//${location.host}/ws?${query}`);
+    const connectingSocket = new WebSocket(`${protocol}//${location.host}/ws`);
     socket = connectingSocket;
     connectingSocket.addEventListener("open", () => {
-      reconnectAttempt = 0;
-      set({ connection: "connected", error: null });
+      if (socket !== connectingSocket) return;
+      connectingSocket.send(
+        JSON.stringify({ type: "authenticate", ...seat, engineVersion: ENGINE_VERSION }),
+      );
     });
     connectingSocket.addEventListener("message", (event) => {
+      if (socket !== connectingSocket) return;
       try {
         const message = JSON.parse(String(event.data)) as
           | { type: "snapshot"; snapshot: PlayerSnapshot }
           | { type: "presence"; partner: PartnerPresence }
           | { type: "error"; message: string };
         if (message.type === "snapshot") {
+          reconnectAttempt = 0;
           set({
             snapshot: message.snapshot,
             screen: "game",
             mode: "online",
             viewerRole: seat.role,
+            connection: "connected",
+            error: get().connection === "connected" ? get().error : null,
           });
         } else if (message.type === "presence") {
           set({ partnerPresence: message.partner });
@@ -325,7 +325,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     dispatch: (action) => {
       if (get().mode === "online") {
         const view = get().snapshot;
-        if (!view || !socket || socket.readyState !== WebSocket.OPEN) {
+        if (!view || get().connection !== "connected" || socket?.readyState !== WebSocket.OPEN) {
           set({ error: "Reconnect before taking an action." });
           return;
         }
