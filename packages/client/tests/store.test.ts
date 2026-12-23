@@ -6,11 +6,16 @@ import { useAppStore } from "../src/store.js";
 import { installLocalStorage } from "./fake-audio.js";
 import { testSeed } from "./test-seed.js";
 
-/** Genuine previous-engine saves, shared with the engine's own envelope tests. */
+/** Genuine previous-engine Resume envelopes, shared with the engine's own envelope tests. */
 const storedV6Games = storedV6Raw as unknown as {
   id: string;
   envelope: { engineVersion: number; actions: unknown[]; state: { gameId: string } };
 }[];
+
+/** The genuine engine-6 Hot-seat game among them. */
+const storedV6Hotseat = storedV6Games.find((game) =>
+  game.envelope.state.gameId.startsWith("hot-"),
+)!;
 
 afterEach(() => {
   useAppStore.getState().leaveGame();
@@ -42,29 +47,32 @@ describe("the hot-seat store", () => {
 
   it("mints a new game's seed from a full 256 bits of Web Crypto", () => {
     installLocalStorage();
-    const draws: number[] = [];
+    const drawByteLengths: number[] = [];
     vi.stubGlobal("crypto", {
-      getRandomValues: (values: Uint8Array | Uint32Array) => {
-        draws.push(values.byteLength);
-        // 0xab exercises the a-f letters: an uppercase encoding would read "AB".
-        values.fill(0xab);
+      getRandomValues: (values: Uint8Array) => {
+        drawByteLengths.push(values.byteLength);
+        // A distinct value per byte, so the seed must carry every byte drawn, in order.
+        // Bytes past 9 exercise the a-f letters an uppercase encoding would break.
+        for (let i = 0; i < values.length; i++) values[i] = i;
         return values;
       },
     });
     useAppStore.getState().newHotseat();
     const { envelope } = useAppStore.getState();
     expect(envelope).not.toBeNull();
-    // One 32-byte Web Crypto draw, lowercase hex - not a 32-bit draw expanded into the
-    // encoding, and not a shorter draw repeated to width.
-    expect(draws[0]).toBe(32);
-    expect(envelope!.state.seed).toBe("ab".repeat(32));
-    expect(envelope!.seed).toBe("ab".repeat(32));
+    // Item 0 is the seed draw (the game-ID draw follows it): one 32-byte Web Crypto
+    // draw, every byte in the seed as lowercase hex - not a 32-bit draw expanded into
+    // the encoding, and not one drawn byte repeated to width.
+    expect(drawByteLengths[0]).toBe(32);
+    const drawnSeed = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+    expect(envelope!.state.seed).toBe(drawnSeed);
+    expect(envelope!.seed).toBe(drawnSeed);
     const saved = JSON.parse(localStorage.getItem("clave.hotseat.v1")!) as {
       seed: string;
       state: { seed: string };
     };
-    expect(saved.seed).toBe("ab".repeat(32));
-    expect(saved.state.seed).toBe("ab".repeat(32));
+    expect(saved.seed).toBe(drawnSeed);
+    expect(saved.state.seed).toBe(drawnSeed);
   });
 
   it("upgrades a readable prior version on direct Hot-seat Resume", () => {
@@ -109,15 +117,15 @@ describe("the hot-seat store", () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it("ends a previous engine version on direct Hot-seat Resume and stops offering it", () => {
+  it("ends an engine-6 Hot-seat game as Unresumable on direct Resume and stops offering it", () => {
     const storage = installLocalStorage();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const store = useAppStore.getState;
-    const previous = storedV6Games.find((game) => game.envelope.state.gameId.startsWith("hot-"))!;
+    const previous = storedV6Hotseat;
     const key = "clave.hotseat.v1";
     storage.setItem(key, JSON.stringify(previous.envelope));
 
-    // No hydrate first: the Resume click itself meets the previous version's save.
+    // No hydrate first: the Resume click itself meets the engine-6 Resume envelope.
     store().resumeHotseat();
     expect(store()).toMatchObject({ screen: "home", hasHotseatResume: false, snapshot: null });
     const ended = JSON.parse(storage.getItem(key)!) as {
@@ -310,7 +318,7 @@ describe("browser Resume envelopes", () => {
     const storage = installLocalStorage();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const store = useAppStore.getState;
-    const previous = storedV6Games.find((game) => game.envelope.state.gameId.startsWith("hot-"))!;
+    const previous = storedV6Hotseat;
     storage.setItem(key, JSON.stringify(wrap(previous.envelope)));
 
     store().hydrate();
