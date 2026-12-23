@@ -71,6 +71,13 @@ describe("setup · rulebook §4", () => {
     expect(ShuffleSeedSchema.safeParse(123).success).toBe(false);
   });
 
+  it("rejects an uppercase hex seed instead of lowercasing it", () => {
+    const seed = "ab".repeat(32).toUpperCase();
+    expect(ShuffleSeedSchema.safeParse(seed).success).toBe(false);
+    expect(() => createGame({ seed, content })).toThrow(/seed/);
+    expect(() => createEnvelope({ seed })).toThrow(/seed/);
+  });
+
   it("permits one mulligan only when no Position and Move in hand match", () => {
     let state = createGame({ seed: testSeed(8), content });
     setHand(state, "lead", ["pos_001", "mov_013", "flo_001", "rec_001"]);
