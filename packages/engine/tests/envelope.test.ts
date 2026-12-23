@@ -95,6 +95,106 @@ describe("resume envelope", () => {
     });
   });
 
+  describe("a game identifier carrying a seed", () => {
+    const seed = "ab".repeat(32);
+    const lowerId = `room-${seed}-id`;
+    const mixedId = `room-${"aB".repeat(32)}-id`;
+    const originWithSeed = (envelope: ResumeEnvelope) => ({
+      state: { ...envelope.state, gameId: mixedId },
+      retiredLogs: [],
+    });
+    const cases: [string, (envelope: ResumeEnvelope) => unknown][] = [
+      [
+        "stored state",
+        (envelope) => ({ ...envelope, state: { ...envelope.state, gameId: lowerId } }),
+      ],
+      [
+        "stored state and replay origin",
+        (envelope) => {
+          const state = { ...envelope.state, gameId: mixedId };
+          return { ...envelope, state, origin: { state, retiredLogs: [] } };
+        },
+      ],
+      [
+        "a copy in the stored dance log",
+        (envelope) => ({
+          ...envelope,
+          state: {
+            ...envelope.state,
+            gameId: mixedId,
+            log: [{ sequence: 0, role: null, kind: "system", message: `Game ${mixedId}` }],
+          },
+        }),
+      ],
+      ["replay origin only", (envelope) => ({ ...envelope, origin: originWithSeed(envelope) })],
+      [
+        "older version with a readable state",
+        (envelope) =>
+          storedByEngine(3, { ...envelope, state: { ...envelope.state, gameId: mixedId } }),
+      ],
+      [
+        "replay origin from an older version",
+        (envelope) => storedByEngine(3, { ...envelope, origin: originWithSeed(envelope) }),
+      ],
+      [
+        "replay origin with a divergent envelope seed",
+        (envelope) => ({ ...envelope, seed: "cd".repeat(32), origin: originWithSeed(envelope) }),
+      ],
+      [
+        "replay origin with an unreadable action log",
+        (envelope) => ({
+          ...envelope,
+          actions: [{ type: "UNKNOWN" }],
+          origin: originWithSeed(envelope),
+        }),
+      ],
+      [
+        "invalid frame with readable state",
+        (envelope) => ({
+          ...envelope,
+          engineVersion: undefined,
+          state: { ...envelope.state, gameId: mixedId },
+        }),
+      ],
+      [
+        "unreadable content with uppercase identifier",
+        (envelope) => ({
+          ...envelope,
+          contentBytes: "{}",
+          state: { ...envelope.state, gameId: `room-${seed.toUpperCase()}-id` },
+        }),
+      ],
+    ];
+
+    it.each(cases)("ends the game safely for %s", (_, fixture) => {
+      const envelope = createEnvelope({ seed, gameId: "ROOM7" });
+      const result = rehydrateEnvelope(stored(fixture(envelope)));
+      const { state, origin } = result.envelope;
+      expect(
+        state.gameId.toLowerCase().includes(seed),
+        "stored state identifier contains the seed",
+      ).toBe(false);
+      expect(
+        origin?.state.gameId.toLowerCase().includes(seed),
+        "replay origin identifier contains the seed",
+      ).toBe(false);
+      for (const role of roles) {
+        const snapshot = envelopeSnapshot(result.envelope, role);
+        expect(
+          JSON.stringify(snapshot).toLowerCase().includes(seed),
+          `${role} Snapshot contains the seed`,
+        ).toBe(false);
+        expect(snapshot.status).toBe("unresumable");
+      }
+      expect(result.kind).toBe("unresumable");
+      expect(rehydrateEnvelope(stored(result.envelope))).toEqual({
+        kind: "resumed",
+        envelope: result.envelope,
+        detail: null,
+      });
+    });
+  });
+
   it("plays and shows a stored game by its own content, not the bundled content", () => {
     const own = ownContent({ incomePerTurn: 5 });
     const state = createGame({ seed: testSeed(3), content: own.set, contentHash: own.contentHash });
@@ -171,6 +271,17 @@ describe("resume envelope", () => {
       const result = rehydrateEnvelope(stored({ ...withOrigin, seed: "ff".repeat(32) }));
       expect(result.kind).toBe("replay-mismatch");
       expect(result.envelope.seed).toBe(result.envelope.state.seed);
+      expect(rehydrateEnvelope(stored(result.envelope)).kind).toBe("resumed");
+    });
+
+    it("preserves a safe identifier when an unreadable replay origin carries an unrelated seed", () => {
+      const unrelatedSeed = "cd".repeat(32);
+      const envelope = createEnvelope({ seed: testSeed(7), gameId: `room-${unrelatedSeed}` });
+      const result = rehydrateEnvelope(
+        stored({ ...envelope, origin: { state: { seed: unrelatedSeed } } }),
+      );
+      expect(result.kind).toBe("replay-mismatch");
+      expect(result.envelope.state).toEqual(envelope.state);
       expect(rehydrateEnvelope(stored(result.envelope)).kind).toBe("resumed");
     });
 

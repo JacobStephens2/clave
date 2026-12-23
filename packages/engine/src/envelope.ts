@@ -7,7 +7,7 @@ import {
   type ContentSet,
 } from "@clave/content";
 import type { z } from "zod";
-import { applyAction, createGame, replayFrom } from "./game.js";
+import { applyAction, containsShuffleSeed, createGame, replayFrom } from "./game.js";
 import { snapshotFor, type PlayerSnapshot } from "./snapshot.js";
 import {
   ENGINE_VERSION,
@@ -19,6 +19,7 @@ import {
   type ApplyResult,
   type GameAction,
   type GameState,
+  type ReplayOrigin,
   type ResumeEnvelope,
   type RetiredLog,
   type Role,
@@ -36,6 +37,7 @@ const ROLES: Role[] = ["lead", "follow"];
 const INVALID = "Stored resume envelope is invalid.";
 const CONTENT_MISMATCH = "Stored content does not match its hash.";
 const UNREADABLE = "Stored state cannot be read by this release.";
+const SEED_IN_GAME_ID = "A stored game identifier carries a shuffle seed.";
 
 // Read first. The rest of a stored envelope stays unknown until its turn to be read. The seed
 // is read in its own turn: a previous engine version's numeric seed must not fail this frame,
@@ -116,13 +118,21 @@ export function rehydrateEnvelope(stored: unknown): Rehydration {
   const content = verifiedContent(frame.data.contentBytes, frame.data.contentHash);
   if (!content) return unresumable(stored, CONTENT_MISMATCH);
   const state = readableState(frame.data.state, content);
+  const origin = ReplayOriginSchema.optional().safeParse(frame.data.origin);
+  const originState = origin.data?.state;
+  const storedSeeds = [frame.data.seed, state?.seed];
+  if (
+    (state && containsStoredSeed(state.gameId, storedSeeds)) ||
+    (originState && containsStoredSeed(originState.gameId, [...storedSeeds, originState.seed]))
+  )
+    return unresumable(stored, SEED_IN_GAME_ID);
   // A previous version's state carries its numeric seed and shuffle state, which this release
   // cannot read: the game ends as Unresumable rather than continuing on the new stream.
   if (frame.data.engineVersion !== ENGINE_VERSION)
     return state ? upgraded(frame.data, state) : unresumable(stored, UNREADABLE);
   const seed = ShuffleSeedSchema.safeParse(field(stored, "seed"));
   return state && seed.success
-    ? verifyByReplay(frame.data, seed.data, content, state)
+    ? verifyByReplay(frame.data, seed.data, content, state, origin)
     : unresumable(stored, INVALID);
 }
 
@@ -144,6 +154,7 @@ function verifyByReplay(
   seed: ShuffleSeed,
   content: ContentSet,
   state: GameState,
+  origin: z.ZodSafeParseResult<ReplayOrigin | undefined>,
 ): Rehydration {
   // With an origin, replay never rebuilds from the seed, so a divergent stored seed would
   // otherwise resume unchecked and stop reproducing the state it is stored beside.
@@ -152,7 +163,6 @@ function verifyByReplay(
   const actions = GameActionSchema.array().safeParse(frame.actions);
   if (!actions.success)
     return replayMismatch(frame, state, "The stored action log cannot be read.");
-  const origin = ReplayOriginSchema.optional().safeParse(frame.origin);
   if (!origin.success)
     return replayMismatch(frame, state, "The stored replay origin cannot be read.");
   let replay: ApplyResult;
@@ -218,12 +228,17 @@ function upgraded(frame: StoredFrame, state: GameState): Rehydration {
 /**
  * Ends the stored game: its stored state when the content verifies and the state reads,
  * otherwise a new game on the bundled content, marked unresumable with `reason`.
+ * A seed-bearing identifier ends the game as Unresumable. Replace the unsafe identifier and
+ * discard any seed-bearing log messages before this terminal state can appear in a Snapshot.
  */
 function unresumable(stored: unknown, reason: string): Rehydration {
   const base = readableStoredGame(stored) ?? createEnvelope(newGameOptions(stored));
+  const seeds = [base.state.seed, field(stored, "seed"), field(field(stored, "state"), "seed")];
   const state: GameState = {
     ...base.state,
     engineVersion: ENGINE_VERSION,
+    gameId: containsStoredSeed(base.state.gameId, seeds) ? "unresumable" : base.state.gameId,
+    log: base.state.log.filter(({ message }) => !containsStoredSeed(message, seeds)),
     status: "unresumable",
     phase: "terminal",
     terminalReason: reason,
@@ -255,13 +270,19 @@ function newGameOptions(stored: unknown): { seed: ShuffleSeed; gameId?: string }
     typeof rawSeed === "string" && ShuffleSeedSchema.safeParse(rawSeed).success
       ? rawSeed
       : REPLACEMENT_SEED;
-  const gameId = GameStateSchema.shape.gameId.safeParse(field(field(stored, "state"), "gameId"));
-  // The replacement game is built from these options, and building one refuses an identifier
-  // carrying the seed. Drop such an identifier here, or ending this stored game as
-  // Unresumable would throw instead.
-  const usable =
-    gameId.success && !gameId.data.toLowerCase().includes(seed) ? gameId.data : undefined;
-  return { seed, ...(usable !== undefined ? { gameId: usable } : {}) };
+  const state = field(stored, "state");
+  const gameId = GameStateSchema.shape.gameId.safeParse(field(state, "gameId"));
+  return gameId.success && !containsStoredSeed(gameId.data, [seed, rawSeed, field(state, "seed")])
+    ? { seed, gameId: gameId.data }
+    : { seed };
+}
+
+function containsStoredSeed(text: string, seeds: unknown[]): boolean {
+  return seeds.some((seed) => {
+    if (typeof seed !== "string") return false;
+    const candidate = ShuffleSeedSchema.safeParse(seed.toLowerCase());
+    return candidate.success && containsShuffleSeed(text, candidate.data);
+  });
 }
 
 /**

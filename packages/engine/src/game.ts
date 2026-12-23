@@ -119,6 +119,10 @@ function takeDisplay(deck: string[], amount: number): string[] {
   return deck.splice(0, Math.min(amount, deck.length));
 }
 
+export function containsShuffleSeed(text: string | undefined, seed: ShuffleSeed): boolean {
+  return text?.toLowerCase().includes(seed) ?? false;
+}
+
 export function createGame(options: CreateGameOptions): GameState {
   const contentSet = options.content ?? defaultContent;
   const resolvedHash =
@@ -128,7 +132,7 @@ export function createGame(options: CreateGameOptions): GameState {
     throw new Error("Game seed must be a lowercase hex string of at least 64 digits (256 bits).");
   }
   const seed = options.seed;
-  if (options.gameId?.toLowerCase().includes(seed))
+  if (containsShuffleSeed(options.gameId, seed))
     throw new Error("A game identifier must not carry the seed.");
   const stream = { seed, shuffleState: createShuffleStreamState() };
   let nextInstance = 1;
