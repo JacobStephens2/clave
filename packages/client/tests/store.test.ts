@@ -6,11 +6,16 @@ import { useAppStore } from "../src/store.js";
 import { installLocalStorage } from "./fake-audio.js";
 import { testSeed } from "./test-seed.js";
 
-/** Genuine previous-engine saves, shared with the engine's own envelope tests. */
+/** Genuine previous-engine Resume envelopes, shared with the engine's own envelope tests. */
 const storedV6Games = storedV6Raw as unknown as {
   id: string;
   envelope: { engineVersion: number; actions: unknown[]; state: { gameId: string } };
 }[];
+
+/** The genuine engine-6 Hot-seat game among them. */
+const storedV6Hotseat = storedV6Games.find((game) =>
+  game.envelope.state.gameId.startsWith("hot-"),
+)!;
 
 afterEach(() => {
   useAppStore.getState().leaveGame();
@@ -42,24 +47,36 @@ describe("the hot-seat store", () => {
 
   it("mints a new game's seed from a full 256 bits of Web Crypto", () => {
     installLocalStorage();
+    const draws: Uint8Array[] = [];
     vi.stubGlobal("crypto", {
-      getRandomValues: (values: Uint8Array | Uint32Array) => {
-        values.fill(7);
+      getRandomValues: (values: Uint8Array) => {
+        // A distinct value per byte, so the seed must carry every byte drawn, in order.
+        // Bytes past 9 exercise the a-f letters an uppercase encoding would break.
+        for (let i = 0; i < values.length; i++) values[i] = i;
+        draws.push(Uint8Array.from(values));
         return values;
       },
     });
     useAppStore.getState().newHotseat();
     const { envelope } = useAppStore.getState();
     expect(envelope).not.toBeNull();
-    // The 32 bytes drawn, hex-encoded - not a 32-bit draw expanded into the encoding.
-    expect(envelope!.state.seed).toBe("07".repeat(32));
-    expect(envelope!.seed).toBe("07".repeat(32));
+    // The seed is this literal, the lowercase hex of one 32-byte Web Crypto draw.
+    // Which draw is the seed does not matter: the game-id draw is a different width.
+    // A shorter draw expanded to width, or one drawn byte repeated, cannot be this.
+    const drawnSeed = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+    expect(envelope!.state.seed).toBe(drawnSeed);
+    expect(envelope!.seed).toBe(drawnSeed);
+    const seedDraw = draws.find(
+      (bytes) =>
+        [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("") === drawnSeed,
+    );
+    expect(seedDraw?.byteLength).toBe(32);
     const saved = JSON.parse(localStorage.getItem("clave.hotseat.v1")!) as {
       seed: string;
       state: { seed: string };
     };
-    expect(saved.seed).toBe("07".repeat(32));
-    expect(saved.state.seed).toBe("07".repeat(32));
+    expect(saved.seed).toBe(drawnSeed);
+    expect(saved.state.seed).toBe(drawnSeed);
   });
 
   it("upgrades a readable prior version on direct Hot-seat Resume", () => {
@@ -101,6 +118,31 @@ describe("the hot-seat store", () => {
     store().hydrate();
     expect(store().hasHotseatResume).toBe(true);
     expect(storage.getItem(key)).toBe(upgraded);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends an engine-6 Hot-seat game as Unresumable on direct Resume and stops offering it", () => {
+    const storage = installLocalStorage();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const store = useAppStore.getState;
+    const previous = storedV6Hotseat;
+    const key = "clave.hotseat.v1";
+    storage.setItem(key, JSON.stringify(previous.envelope));
+
+    // No hydrate first: the Resume click itself meets the engine-6 Resume envelope.
+    store().resumeHotseat();
+    expect(store()).toMatchObject({ screen: "home", hasHotseatResume: false, snapshot: null });
+    const ended = JSON.parse(storage.getItem(key)!) as {
+      state: { gameId: string; status: string; terminalReason: string };
+    };
+    expect(ended.state).toMatchObject({
+      gameId: previous.envelope.state.gameId,
+      status: "unresumable",
+      terminalReason: "Stored state cannot be read by this release.",
+    });
+
+    store().hydrate();
+    expect(store().hasHotseatResume).toBe(false);
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
@@ -280,7 +322,7 @@ describe("browser Resume envelopes", () => {
     const storage = installLocalStorage();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const store = useAppStore.getState;
-    const previous = storedV6Games.find((game) => game.envelope.state.gameId.startsWith("hot-"))!;
+    const previous = storedV6Hotseat;
     storage.setItem(key, JSON.stringify(wrap(previous.envelope)));
 
     store().hydrate();

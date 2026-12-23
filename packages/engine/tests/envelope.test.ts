@@ -384,6 +384,43 @@ describe("resume envelope", () => {
       expect(eleven.envelope.seed).toMatch(/^(?:[0-9a-f]{2}){32,}$/);
     });
 
+    it("ends a readable game whose stored seed is a number as Unresumable on that same deal", () => {
+      const envelope = played(4);
+      const roundTripped = stored(envelope) as {
+        seed: unknown;
+        state: ResumeEnvelope["state"];
+      };
+      roundTripped.seed = 424242;
+      const result = rehydrateEnvelope(roundTripped);
+      expect(result.kind).toBe("unresumable");
+      expect(result.envelope.seed).toBe(envelope.seed);
+      expect(result.envelope.state).toEqual({
+        ...roundTripped.state,
+        status: "unresumable",
+        phase: "terminal",
+        terminalReason: INVALID,
+      });
+      for (const role of roles) {
+        const snapshot = envelopeSnapshot(result.envelope, role);
+        const json = JSON.stringify(snapshot);
+        expect(snapshot).not.toHaveProperty("seed");
+        expect(snapshot).not.toHaveProperty("shuffleState");
+        expect(json).not.toContain(envelope.seed);
+        expect(json).not.toContain("shuffleState");
+        expect(json).not.toContain("counters");
+      }
+    });
+
+    it("does not resume an uppercase stored seed by lowercasing it", () => {
+      const envelope = played(2);
+      const roundTripped = stored(envelope) as ResumeEnvelope;
+      roundTripped.seed = roundTripped.seed.toUpperCase();
+      const result = rehydrateEnvelope(roundTripped);
+      expect(result.kind).toBe("unresumable");
+      expect(result.envelope.seed).toBe(envelope.seed);
+      expect(result.envelope.state.players).toEqual(envelope.state.players);
+    });
+
     it("ends a stored game whose identifier carries its seed as unresumable instead of throwing", () => {
       const envelope = createEnvelope({ seed: testSeed(7), gameId: "ROOM7" });
       const value = stored(envelope) as ResumeEnvelope;

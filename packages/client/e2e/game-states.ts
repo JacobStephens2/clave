@@ -36,6 +36,11 @@ export const OPENING_DEAL_SEED = testSeed(20);
  * (the game's opaque identifier) gets a fixed byte of its own, never the seed's.
  */
 export async function seedDeal(page: Page, seed: string): Promise<void> {
+  // Browser fixtures use the seed form new Hot-seat games mint (ADR 0002). Refuse any
+  // other form here, where the draw is fixed by byte length, instead of silently
+  // dealing from the filler byte below.
+  if (!/^[0-9a-f]{64}$/.test(seed))
+    throw new Error(`Browser fixture seed must be 32 bytes of lowercase hex: ${seed}`);
   await page.addInitScript((hex: string) => {
     const seedBytes = Uint8Array.from(hex.match(/.{2}/g) ?? [], (pair) => parseInt(pair, 16));
     Object.defineProperty(globalThis.crypto, "getRandomValues", {
