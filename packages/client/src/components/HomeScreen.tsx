@@ -75,6 +75,7 @@ export function HomeScreen() {
     joinOnline,
     resumeOnline,
     forgetOnline,
+    leaveGame,
   } = useAppStore();
 
   useEffect(() => {
@@ -176,7 +177,10 @@ export function HomeScreen() {
               type="button"
               ref={practiceButton}
               className="mode-card primary-mode"
-              onClick={() => setLearning(true)}
+              onClick={() => {
+                leaveGame();
+                setLearning(true);
+              }}
             >
               <svg viewBox="0 0 32 32" aria-hidden="true">
                 <path

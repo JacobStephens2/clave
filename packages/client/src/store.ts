@@ -1,5 +1,4 @@
 import {
-  ENGINE_VERSION,
   applyEnvelopeAction,
   chooseBotAction,
   createEnvelope,
@@ -9,36 +8,22 @@ import {
   type ResumeEnvelope,
   type Role,
 } from "@clave/engine";
-import { create } from "zustand";
+import { create, type StoreApi } from "zustand";
 import { hotseatResume, soloResume } from "./browser-resume.js";
+import { browserRooms, createRoom, type RoomTransport, type RoomView } from "./room.js";
 
-const ONLINE_KEY = "clave.onlineSeat.v1";
-
-interface OnlineSeat {
-  code: string;
-  role: Role;
-  seatToken: string;
-}
-
-/** The online partner: seat still unclaimed, connected now, or dropped away. */
-export type PartnerPresence = "absent" | "connected" | "away";
+export type { PartnerPresence } from "./room.js";
 
 export type GameMode = "hotseat" | "online" | "solo";
 
-interface AppStore {
+interface AppStore extends RoomView {
   screen: "home" | "game";
   mode: GameMode | null;
   envelope: ResumeEnvelope | null;
-  snapshot: PlayerSnapshot | null;
   viewerRole: Role;
   passTo: Role | null;
-  onlineSeat: OnlineSeat | null;
-  connection: "offline" | "connecting" | "connected" | "reconnecting";
-  partnerPresence: PartnerPresence | null;
-  error: string | null;
   hasHotseatResume: boolean;
   savedSoloRole: Role | null;
-  hasOnlineResume: boolean;
   hydrate: () => void;
   newHotseat: () => void;
   newSolo: (role: Role) => void;
@@ -56,10 +41,6 @@ interface AppStore {
   leaveGame: () => void;
   clearError: () => void;
 }
-
-let socket: WebSocket | null = null;
-let reconnectTimer: number | null = null;
-let reconnectAttempt = 0;
 
 function toHex(bytes: Uint8Array): string {
   return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -79,40 +60,37 @@ function desiredRole(envelope: ResumeEnvelope): Role {
   return envelope.state.status === "setup" ? envelope.state.setupRole : envelope.state.activeRole;
 }
 
-function readOnlineSeat(): OnlineSeat | null {
-  try {
-    const value = JSON.parse(
-      localStorage.getItem(ONLINE_KEY) ?? "null",
-    ) as Partial<OnlineSeat> | null;
-    if (
-      value &&
-      typeof value.code === "string" &&
-      (value.role === "lead" || value.role === "follow") &&
-      typeof value.seatToken === "string"
-    ) {
-      return value as OnlineSeat;
-    }
-  } catch {
-    // A damaged local hint is simply ignored; the server remains authoritative.
-  }
-  return null;
-}
-
 function completionBeacon(envelope: ResumeEnvelope): void {
   if (envelope.state.status !== "completed" && envelope.state.status !== "lost") return;
   const payload = JSON.stringify({ gameId: envelope.state.gameId, type: envelope.state.status });
   navigator.sendBeacon?.("/api/events/hotseat", new Blob([payload], { type: "application/json" }));
 }
 
-function closeSocket(): void {
-  if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
-  reconnectTimer = null;
-  const previous = socket;
-  socket = null;
-  previous?.close();
+export function createAppStore(transport: RoomTransport) {
+  return create<AppStore>((set, get) => initialState(set, get, transport));
 }
 
-export const useAppStore = create<AppStore>((set, get) => {
+export const useAppStore = createAppStore(browserRooms);
+
+function initialState(
+  set: StoreApi<AppStore>["setState"],
+  get: () => AppStore,
+  transport: RoomTransport,
+): AppStore {
+  const room = createRoom(transport, (update) => {
+    if (update.onlineSeat) {
+      set({
+        ...update,
+        screen: "game",
+        mode: "online",
+        viewerRole: update.onlineSeat.role,
+        envelope: null,
+        passTo: null,
+      });
+    } else {
+      set(update);
+    }
+  });
   // Always publish the human's view. The bot receives its own snapshot only
   // inside advanceBot. Solo games never emit two-player completion beacons.
   const publishSolo = (envelope: ResumeEnvelope, role: Role) => {
@@ -124,7 +102,6 @@ export const useAppStore = create<AppStore>((set, get) => {
       savedSoloRole: role,
       snapshot: envelopeSnapshot(envelope, role),
       passTo: null,
-      connection: "offline",
       error: null,
     });
   };
@@ -132,89 +109,6 @@ export const useAppStore = create<AppStore>((set, get) => {
   const saveAndPublishSolo = (envelope: ResumeEnvelope, role: Role): void => {
     soloResume.write({ role, envelope });
     publishSolo(envelope, role);
-  };
-
-  const connectOnline = (seat: OnlineSeat, reconnecting = false): void => {
-    closeSocket();
-    if (!reconnecting) reconnectAttempt = 0;
-    set({
-      connection: reconnecting ? "reconnecting" : "connecting",
-      partnerPresence: null,
-      error: null,
-    });
-    const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-    const connectingSocket = new WebSocket(`${protocol}//${location.host}/ws`);
-    socket = connectingSocket;
-    connectingSocket.addEventListener("open", () => {
-      if (socket !== connectingSocket) return;
-      const { code, role, seatToken } = seat;
-      connectingSocket.send(
-        JSON.stringify({
-          type: "authenticate",
-          code,
-          role,
-          seatToken,
-          engineVersion: ENGINE_VERSION,
-        }),
-      );
-    });
-    connectingSocket.addEventListener("message", (event) => {
-      if (socket !== connectingSocket) return;
-      try {
-        const message = JSON.parse(String(event.data)) as
-          | { type: "snapshot"; snapshot: PlayerSnapshot }
-          | { type: "presence"; partner: PartnerPresence }
-          | { type: "error"; message: string };
-        if (message.type === "snapshot") {
-          reconnectAttempt = 0;
-          set({
-            snapshot: message.snapshot,
-            screen: "game",
-            mode: "online",
-            viewerRole: seat.role,
-            connection: "connected",
-            error: get().connection === "connected" ? get().error : null,
-          });
-        } else if (message.type === "presence") {
-          set({ partnerPresence: message.partner });
-        } else {
-          set({ error: message.message });
-        }
-      } catch {
-        set({ error: "The room sent an unreadable update." });
-      }
-    });
-    connectingSocket.addEventListener("close", (event) => {
-      if (socket !== connectingSocket) return;
-      socket = null;
-      set({ partnerPresence: null });
-      if (get().mode !== "online" || !get().onlineSeat) return;
-      if (event.code === 4401 || event.code === 4409) {
-        set({ connection: "offline", error: event.reason || "This seat can no longer reconnect." });
-        return;
-      }
-      reconnectAttempt += 1;
-      set({ connection: "reconnecting" });
-      reconnectTimer = window.setTimeout(
-        () => {
-          const current = get().onlineSeat;
-          if (current) connectOnline(current, true);
-        },
-        Math.min(10_000, 500 * 2 ** reconnectAttempt),
-      );
-    });
-  };
-
-  const saveSeat = (seat: OnlineSeat): void => {
-    localStorage.setItem(ONLINE_KEY, JSON.stringify(seat));
-    set({
-      onlineSeat: seat,
-      hasOnlineResume: true,
-      mode: "online",
-      screen: "game",
-      viewerRole: seat.role,
-    });
-    connectOnline(seat);
   };
 
   return {
@@ -235,13 +129,13 @@ export const useAppStore = create<AppStore>((set, get) => {
     hydrate: () => {
       set({
         hasHotseatResume: Boolean(hotseatResume.read()),
-        hasOnlineResume: Boolean(readOnlineSeat()),
+        hasOnlineResume: room.hasSavedSeat(),
         savedSoloRole: soloResume.read()?.role ?? null,
       });
     },
 
     newSolo: (role) => {
-      closeSocket();
+      room.leave(false);
       saveAndPublishSolo(
         createEnvelope({ seed: randomSeed(), gameId: randomGameId("solo") }),
         role,
@@ -254,7 +148,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         set({ error: "That solo dance can no longer be resumed.", savedSoloRole: null });
         return;
       }
-      closeSocket();
+      room.leave(false);
       publishSolo(saved.envelope, saved.role);
     },
 
@@ -281,7 +175,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
 
     newHotseat: () => {
-      closeSocket();
+      room.leave(false);
       const seed = randomSeed();
       const envelope = createEnvelope({ seed, gameId: randomGameId() });
       hotseatResume.write(envelope);
@@ -294,7 +188,6 @@ export const useAppStore = create<AppStore>((set, get) => {
         passTo: "lead",
         error: null,
         hasHotseatResume: true,
-        connection: "offline",
       });
     },
 
@@ -304,6 +197,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         set({ error: "That saved dance can no longer be resumed.", hasHotseatResume: false });
         return;
       }
+      room.leave(false);
       const role = desiredRole(envelope);
       set({
         screen: "game",
@@ -313,7 +207,6 @@ export const useAppStore = create<AppStore>((set, get) => {
         snapshot: envelopeSnapshot(envelope, role),
         passTo: role,
         error: null,
-        connection: "offline",
       });
     },
 
@@ -331,12 +224,7 @@ export const useAppStore = create<AppStore>((set, get) => {
 
     dispatch: (action) => {
       if (get().mode === "online") {
-        const view = get().snapshot;
-        if (!view || get().connection !== "connected" || socket?.readyState !== WebSocket.OPEN) {
-          set({ error: "Reconnect before taking an action." });
-          return;
-        }
-        socket.send(JSON.stringify({ type: "action", sequence: view.sequence, action }));
+        room.send(action);
         return;
       }
       const envelope = get().envelope;
@@ -366,55 +254,10 @@ export const useAppStore = create<AppStore>((set, get) => {
       completionBeacon(result.envelope);
     },
 
-    createOnline: async (role) => {
-      set({ error: null });
-      try {
-        const response = await fetch("/api/rooms", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ role }),
-        });
-        const body = (await response.json()) as OnlineSeat & { error?: string };
-        if (!response.ok) throw new Error(body.error ?? "Could not create a room.");
-        saveSeat({ code: body.code, role: body.role, seatToken: body.seatToken });
-      } catch (error) {
-        set({ error: error instanceof Error ? error.message : "Could not create a room." });
-      }
-    },
-
-    joinOnline: async (code, role) => {
-      set({ error: null });
-      try {
-        const response = await fetch(
-          `/api/rooms/${encodeURIComponent(code.replace(/\s+/g, ""))}/join`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ role }),
-          },
-        );
-        const body = (await response.json()) as OnlineSeat & { error?: string };
-        if (!response.ok) throw new Error(body.error ?? "Could not join that room.");
-        saveSeat({ code: body.code, role: body.role, seatToken: body.seatToken });
-      } catch (error) {
-        set({ error: error instanceof Error ? error.message : "Could not join that room." });
-      }
-    },
-
-    resumeOnline: () => {
-      const seat = readOnlineSeat();
-      if (!seat) {
-        set({ error: "No saved room seat was found.", hasOnlineResume: false });
-        return;
-      }
-      set({ onlineSeat: seat, screen: "game", mode: "online", viewerRole: seat.role });
-      connectOnline(seat);
-    },
-
-    forgetOnline: () => {
-      localStorage.removeItem(ONLINE_KEY);
-      set({ hasOnlineResume: false, onlineSeat: null });
-    },
+    createOnline: room.create,
+    joinOnline: room.join,
+    resumeOnline: room.resume,
+    forgetOnline: room.forget,
 
     leaveGame: () => {
       // A finished room has nothing to return to, so its seat is not offered again.
@@ -422,21 +265,17 @@ export const useAppStore = create<AppStore>((set, get) => {
       const terminal = status === "completed" || status === "lost" || status === "unresumable";
       const finished = get().mode === "online" && terminal;
       if (get().mode === "solo" && terminal) get().discardSolo();
-      closeSocket();
-      if (finished) localStorage.removeItem(ONLINE_KEY);
+      room.leave(finished);
       set({
         screen: "home",
         mode: null,
         snapshot: null,
         envelope: null,
         passTo: null,
-        connection: "offline",
-        partnerPresence: null,
         error: null,
-        ...(finished ? { hasOnlineResume: false, onlineSeat: null } : {}),
       });
     },
 
     clearError: () => set({ error: null }),
   };
-});
+}

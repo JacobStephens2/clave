@@ -2,7 +2,8 @@
 import { ENGINE_VERSION, applyEnvelopeAction, createEnvelope } from "@clave/engine";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import storedV6Raw from "../../engine/fixtures/stored-v6-envelopes.json" with { type: "json" };
-import { useAppStore } from "../src/store.js";
+import type { OnlineSeat, RoomTransport } from "../src/room.js";
+import { createAppStore, useAppStore } from "../src/store.js";
 import { installLocalStorage } from "./fake-audio.js";
 import { testSeed } from "./test-seed.js";
 
@@ -19,32 +20,399 @@ const storedV6Hotseat = storedV6Games.find((game) =>
 
 afterEach(() => {
   useAppStore.getState().leaveGame();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-describe("the online room store", () => {
-  it("sends only the saved seat credentials in the authentication message", () => {
-    const storage = installLocalStorage();
-    const seat = { code: "ROOM", role: "lead", seatToken: "test-seat" };
-    storage.setItem(
-      "clave.onlineSeat.v1",
-      JSON.stringify({ ...seat, type: "seat-hint", cachedLabel: "My room" }),
-    );
-    const send = vi.fn<(message: string) => void>();
-    const socket = Object.assign(new EventTarget(), { send, close: vi.fn() });
-    vi.stubGlobal("WebSocket", function FakeWebSocket() {
+class TestSocket extends EventTarget {
+  readyState: WebSocket["readyState"] = WebSocket.CONNECTING;
+  sent: unknown[] = [];
+
+  open() {
+    this.readyState = WebSocket.OPEN;
+    this.dispatchEvent(new Event("open"));
+  }
+
+  send(frame: string) {
+    this.sent.push(JSON.parse(frame));
+  }
+
+  receive(message: unknown) {
+    this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(message) }));
+  }
+
+  close(code = 1006, reason = "") {
+    this.readyState = WebSocket.CLOSED;
+    this.dispatchEvent(new CloseEvent("close", { code, reason }));
+  }
+}
+
+const seatKey = "clave.onlineSeat.v1";
+const lead = { code: "ROOM", role: "lead", seatToken: "test-seat" } as const;
+const follow = { code: "LATE", role: "follow", seatToken: "late-seat" } as const;
+
+function roomGame() {
+  const storage = installLocalStorage();
+  const sockets: TestSocket[] = [];
+  const requests: {
+    resolve: (seat: Partial<OnlineSeat>) => void;
+    reject: (error: Error) => void;
+  }[] = [];
+  const transport: RoomTransport = {
+    request: () => new Promise((resolve, reject) => requests.push({ resolve, reject })),
+    connect: () => {
+      const socket = new TestSocket();
+      sockets.push(socket);
       return socket;
+    },
+  };
+  const store = createAppStore(transport).getState;
+  return { store, requests, sockets, storage, transport };
+}
+
+function resumeRoom() {
+  const game = roomGame();
+  game.storage.setItem(seatKey, JSON.stringify(lead));
+  game.store().resumeOnline();
+  const socket = game.sockets[0]!;
+  socket.open();
+  return { ...game, socket };
+}
+
+describe("the online room store", () => {
+  const action = { type: "CONFIRM_HAND", role: "lead" } as const;
+  const authentication = { type: "authenticate", ...lead, engineVersion: ENGINE_VERSION };
+  it.each(["create first", "join first"] as const)(
+    "saves and connects only the newer Join when responses arrive %s",
+    async (order) => {
+      const { store, storage, requests, sockets } = roomGame();
+      const create = store().createOnline("lead");
+      const join = store().joinOnline("LATE", "follow");
+      const extra = { ...follow, label: "Ignore me" };
+      if (order === "create first") {
+        requests[0]!.resolve(lead);
+        await create;
+        expect(store().screen).toBe("home");
+        expect(sockets).toHaveLength(0);
+        expect(storage.getItem(seatKey)).toBeNull();
+      }
+      requests[1]!.resolve(extra);
+      await join;
+      if (order === "join first") {
+        requests[0]!.resolve(lead);
+        await create;
+      }
+      expect(store()).toMatchObject({ mode: "online", viewerRole: "follow", error: null });
+      expect(JSON.parse(storage.getItem(seatKey)!)).toEqual(follow);
+      expect(sockets).toHaveLength(1);
+      sockets[0]!.open();
+      expect(sockets[0]!.sent).toEqual([
+        { type: "authenticate", ...follow, engineVersion: ENGINE_VERSION },
+      ]);
+    },
+  );
+
+  it.each([
+    { code: "LATE", role: "follow" },
+    { ...follow, seatToken: "" },
+    { ...follow, code: "   " },
+  ] as const)("keeps the saved seat when Join returns unusable credentials %j", async (invalid) => {
+    const { store, storage, sockets, requests } = roomGame();
+    storage.setItem(seatKey, JSON.stringify(lead));
+    const pending = store().joinOnline("LATE", "follow");
+    requests[0]!.resolve(invalid);
+    await pending;
+    expect(store().error).toBe("Could not join that room.");
+    expect(storage.getItem(seatKey)).toBe(JSON.stringify(lead));
+    expect(sockets).toHaveLength(0);
+  });
+
+  it("closes the replacement socket if the new seat cannot be saved", async () => {
+    const { store, storage, requests, sockets, socket } = resumeRoom();
+    vi.spyOn(storage, "setItem").mockImplementationOnce(() => {
+      throw new Error("Storage full");
     });
+    const pending = store().createOnline("follow");
+    requests[0]!.resolve(follow);
+    await pending;
+    expect(store()).toMatchObject({ onlineSeat: { code: "ROOM" }, error: "Storage full" });
+    expect(storage.getItem(seatKey)).toBe(JSON.stringify(lead));
+    expect(socket.readyState).toBe(WebSocket.OPEN);
+    expect(sockets[1]!.readyState).toBe(WebSocket.CLOSED);
+  });
 
-    useAppStore.getState().resumeOnline();
-    socket.dispatchEvent(new Event("open"));
+  it("keeps the recap and seat if a replacement socket cannot be created", async () => {
+    const { store, storage, requests, socket, transport } = resumeRoom();
+    const recap = { sequence: 21, status: "completed" };
+    socket.receive({ type: "snapshot", snapshot: recap });
+    transport.connect = () => {
+      throw new DOMException("Connection blocked", "SecurityError");
+    };
+    const pending = store().joinOnline("NEXT", "follow");
+    requests[0]!.resolve({ ...follow, code: "NEXT" });
+    await pending;
+    expect(store()).toMatchObject({
+      snapshot: recap,
+      error: "Connection blocked",
+      connection: "connected",
+    });
+    expect(storage.getItem(seatKey)).toBe(JSON.stringify(lead));
+    expect(socket.readyState).toBe(WebSocket.OPEN);
+  });
 
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(send.mock.calls[0]![0])).toEqual({
-      type: "authenticate",
-      ...seat,
-      engineVersion: ENGINE_VERSION,
+  it("keeps the previous seat and latest error when both requests fail", async () => {
+    const { store, storage, requests, sockets } = roomGame();
+    storage.setItem(seatKey, JSON.stringify(lead));
+    store().hydrate();
+    const join = store().joinOnline("LATE", "follow");
+    const create = store().createOnline("lead");
+    requests[1]!.reject(new Error("The dance floor is full."));
+    await create;
+    requests[0]!.reject(new Error("Too late."));
+    await join;
+    expect(store()).toMatchObject({
+      screen: "home",
+      error: "The dance floor is full.",
+      hasOnlineResume: true,
+    });
+    expect(storage.getItem(seatKey)).toBe(JSON.stringify(lead));
+    expect(sockets).toHaveLength(0);
+  });
+
+  it("reclaims the saved role even when a join is still pending", async () => {
+    const { store, storage, requests, sockets } = roomGame();
+    storage.setItem(seatKey, JSON.stringify(lead));
+    const join = store().joinOnline("LATE", "follow");
+    store().resumeOnline();
+    requests[0]!.resolve(follow);
+    await join;
+    expect(store()).toMatchObject({ viewerRole: "lead", mode: "online", error: null });
+    expect(storage.getItem(seatKey)).toBe(JSON.stringify(lead));
+    expect(sockets).toHaveLength(1);
+    sockets[0]!.open();
+    expect(sockets[0]!.sent).toEqual([
+      { type: "authenticate", ...lead, engineVersion: ENGINE_VERSION },
+    ]);
+  });
+
+  it("keeps the resumed Hot-seat game when a late join succeeds", async () => {
+    const { store, storage, requests, sockets } = roomGame();
+    store().newHotseat();
+    store().leaveGame();
+    const pending = store().joinOnline("LATE", "follow");
+    store().resumeHotseat();
+    const view = structuredClone(store().snapshot);
+    requests[0]!.resolve(follow);
+    await pending;
+
+    expect(store().mode).toBe("hotseat");
+    expect(store().snapshot).toEqual(view);
+    expect(storage.getItem(seatKey)).toBeNull();
+    expect(sockets).toHaveLength(0);
+  });
+
+  it("sends only the saved seat credentials in the authentication message", () => {
+    const { store, storage, sockets } = roomGame();
+    storage.setItem(
+      seatKey,
+      JSON.stringify({ ...lead, type: "seat-hint", cachedLabel: "My room" }),
+    );
+    store().resumeOnline();
+    const socket = sockets[0]!;
+    store().dispatch(action);
+    socket.open();
+    store().dispatch(action);
+    expect(socket.sent).toEqual([authentication]);
+
+    socket.receive({ type: "snapshot", snapshot: { sequence: 2 } });
+    socket.receive({ type: "snapshot", snapshot: { sequence: 4 } });
+    store().dispatch(action);
+    expect(socket.sent).toEqual([authentication, { type: "action", sequence: 4, action }]);
+  });
+
+  it.each([
+    "newSolo",
+    "resumeSolo",
+    "newHotseat",
+    "resumeHotseat",
+    "leaveGame",
+    "forgetOnline",
+  ] as const)("ignores pending requests, late frames and retries after %s", async (exit) => {
+    vi.useFakeTimers();
+    const { store, storage, sockets, requests } = roomGame();
+    store().newHotseat();
+    store().newSolo("lead");
+    store().leaveGame();
+    storage.setItem(seatKey, JSON.stringify(lead));
+    store().resumeOnline();
+    const socket = sockets[0]!;
+    socket.open();
+    socket.receive({ type: "snapshot", snapshot: { sequence: 7 } });
+    socket.close(4408);
+    const pending = store().joinOnline("LATE", "follow");
+    if (exit === "newSolo") store().newSolo("follow");
+    else store()[exit]();
+    const { screen, mode, snapshot, connection, partnerPresence, onlineSeat, error } = store();
+    const chosen = structuredClone({
+      screen,
+      mode,
+      snapshot,
+      connection,
+      partnerPresence,
+      onlineSeat,
+      error,
+    });
+    requests[0]!.resolve(follow);
+    await pending;
+    socket.open();
+    socket.receive({ type: "snapshot", snapshot: { sequence: 8 } });
+    socket.receive({ type: "error", message: "stale" });
+    socket.close(4401, "stale");
+    vi.advanceTimersByTime(60_000);
+
+    expect(store()).toMatchObject(chosen);
+    expect(sockets).toHaveLength(1);
+    expect(storage.getItem(seatKey)).toBe(exit === "forgetOnline" ? null : JSON.stringify(lead));
+  });
+
+  it("detaches the live Room before Hot-seat Resume closes its socket", () => {
+    vi.useFakeTimers();
+    const { store, storage, sockets } = roomGame();
+    store().newHotseat();
+    store().leaveGame();
+    storage.setItem(seatKey, JSON.stringify(lead));
+    store().resumeOnline();
+    const socket = sockets[0]!;
+    socket.open();
+    socket.receive({ type: "presence", partner: "connected" });
+    store().resumeHotseat();
+    const view = structuredClone(store().snapshot);
+    expect(socket.readyState).toBe(WebSocket.CLOSED);
+    socket.receive({ type: "snapshot", snapshot: { sequence: 42 } });
+    socket.receive({ type: "presence", partner: "away" });
+    socket.close(4401, "Expired");
+    vi.advanceTimersByTime(20_000);
+    expect(store()).toMatchObject({
+      mode: "hotseat",
+      onlineSeat: null,
+      connection: "offline",
+      partnerPresence: null,
+      error: null,
+    });
+    expect(store().snapshot).toEqual(view);
+    expect(sockets).toHaveLength(1);
+  });
+
+  it("keeps the recap through a failed rematch and clears it when a new seat connects", async () => {
+    const { store, storage, sockets, requests, socket } = resumeRoom();
+    const recap = { sequence: 90, status: "completed" };
+    socket.receive({ type: "snapshot", snapshot: recap });
+    socket.receive({ type: "presence", partner: "connected" });
+    const first = store().createOnline("lead");
+    requests[0]!.reject(new Error("Full"));
+    await first;
+    expect(store()).toMatchObject({ snapshot: recap, partnerPresence: "connected", error: "Full" });
+    expect(storage.getItem(seatKey)).toBe(JSON.stringify(lead));
+    expect(socket.readyState).toBe(WebSocket.OPEN);
+
+    const second = store().createOnline("lead");
+    const next = { ...lead, code: "NEXT", seatToken: "next-seat" };
+    requests[1]!.resolve(next);
+    await second;
+    socket.receive({ type: "snapshot", snapshot: recap });
+    socket.receive({ type: "presence", partner: "away" });
+    expect(socket.readyState).toBe(WebSocket.CLOSED);
+    expect(store()).toMatchObject({
+      snapshot: null,
+      partnerPresence: null,
+      connection: "connecting",
+      error: null,
+      onlineSeat: { code: "NEXT" },
+    });
+    expect(storage.getItem(seatKey)).toBe(JSON.stringify(next));
+    expect(sockets).toHaveLength(2);
+  });
+
+  it.each(["completed", "lost", "unresumable"])("retires a %s seat on Leave", (status) => {
+    const { store, storage, socket } = resumeRoom();
+    socket.receive({ type: "snapshot", snapshot: { sequence: 21, status } });
+    store().leaveGame();
+    expect(storage.getItem(seatKey)).toBeNull();
+    expect(store()).toMatchObject({ screen: "home", hasOnlineResume: false, onlineSeat: null });
+  });
+
+  it("resumes an unfinished seat without inheriting its queued retry or Snapshot", () => {
+    vi.useFakeTimers();
+    const { store, sockets, socket, storage } = resumeRoom();
+    socket.receive({ type: "snapshot", snapshot: { status: "playing", sequence: 31 } });
+    socket.close(4408);
+    store().leaveGame();
+    expect(store()).toMatchObject({ hasOnlineResume: true, snapshot: null, screen: "home" });
+    expect(storage.getItem(seatKey)).toBe(JSON.stringify(lead));
+    store().resumeOnline();
+    vi.advanceTimersByTime(60_000);
+    expect(sockets).toHaveLength(2);
+    sockets[1]!.open();
+    store().dispatch(action);
+    expect(sockets[1]!.sent).toEqual([authentication]);
+    expect(store()).toMatchObject({ snapshot: null, connection: "connecting" });
+  });
+
+  it("backs off through missed authentication and resets only on a new Snapshot", () => {
+    vi.useFakeTimers();
+    const { store, sockets, socket } = resumeRoom();
+    socket.receive({ type: "snapshot", snapshot: { sequence: 5 } });
+    socket.receive({ type: "presence", partner: "connected" });
+    socket.close(1012);
+    expect(store()).toMatchObject({
+      connection: "reconnecting",
+      partnerPresence: null,
+      snapshot: { sequence: 5 },
+    });
+    store().dispatch(action);
+    expect(store().error).toBe("Reconnect before taking an action.");
+    expect(socket.sent).toEqual([authentication]);
+
+    for (const delay of [1000, 2000, 4000, 8000, 10000, 10000]) {
+      const count = sockets.length;
+      vi.advanceTimersByTime(delay - 1);
+      expect(sockets).toHaveLength(count);
+      vi.advanceTimersByTime(1);
+      expect(sockets).toHaveLength(count + 1);
+      const retry = sockets[count]!;
+      retry.open();
+      socket.receive({ type: "snapshot", snapshot: { sequence: 99 } });
+      expect(store().snapshot?.sequence).toBe(5);
+      retry.receive({ type: "presence", partner: "connected" });
+      store().dispatch(action);
+      expect(store().error).toBe("Reconnect before taking an action.");
+      expect(retry.sent).toEqual([authentication]);
+      retry.close(4408);
+    }
+    vi.advanceTimersByTime(10_000);
+    const recovered = sockets.at(-1)!;
+    recovered.open();
+    recovered.receive({ type: "snapshot", snapshot: { sequence: 8 } });
+    expect(store()).toMatchObject({ connection: "connected", error: null });
+    store().dispatch(action);
+    expect(recovered.sent).toEqual([authentication, { type: "action", sequence: 8, action }]);
+    recovered.close();
+    vi.advanceTimersByTime(1000);
+    expect(sockets).toHaveLength(9);
+  });
+
+  it.each([4401, 4409])("stops on %i and surfaces the server's reason", (code) => {
+    vi.useFakeTimers();
+    const { store, sockets, socket } = resumeRoom();
+    socket.receive({ type: "presence", partner: "connected" });
+    socket.close(code, "Seat unavailable");
+    vi.advanceTimersByTime(60_000);
+    expect(sockets).toHaveLength(1);
+    expect(store()).toMatchObject({
+      connection: "offline",
+      partnerPresence: null,
+      error: "Seat unavailable",
     });
   });
 });
