@@ -68,7 +68,7 @@ function roomGame() {
     },
   };
   const store = createAppStore(transport).getState;
-  return { store, requests, sockets, storage };
+  return { store, requests, sockets, storage, transport };
 }
 
 function resumeRoom() {
@@ -113,15 +113,52 @@ describe("the online room store", () => {
     },
   );
 
-  it("keeps the saved seat if the replacement response omits its token", async () => {
+  it.each([
+    { code: "LATE", role: "follow" },
+    { ...follow, seatToken: "" },
+    { ...follow, code: "   " },
+  ] as const)("keeps the saved seat when Join returns unusable credentials %j", async (invalid) => {
     const { store, storage, sockets, requests } = roomGame();
     storage.setItem(seatKey, JSON.stringify(lead));
     const pending = store().joinOnline("LATE", "follow");
-    requests[0]!.resolve({ code: "LATE", role: "follow" });
+    requests[0]!.resolve(invalid);
     await pending;
     expect(store().error).toBe("Could not join that room.");
     expect(storage.getItem(seatKey)).toBe(JSON.stringify(lead));
     expect(sockets).toHaveLength(0);
+  });
+
+  it("closes the replacement socket if the new seat cannot be saved", async () => {
+    const { store, storage, requests, sockets, socket } = resumeRoom();
+    vi.spyOn(storage, "setItem").mockImplementationOnce(() => {
+      throw new Error("Storage full");
+    });
+    const pending = store().createOnline("follow");
+    requests[0]!.resolve(follow);
+    await pending;
+    expect(store()).toMatchObject({ onlineSeat: { code: "ROOM" }, error: "Storage full" });
+    expect(storage.getItem(seatKey)).toBe(JSON.stringify(lead));
+    expect(socket.readyState).toBe(WebSocket.OPEN);
+    expect(sockets[1]!.readyState).toBe(WebSocket.CLOSED);
+  });
+
+  it("keeps the recap and seat if a replacement socket cannot be created", async () => {
+    const { store, storage, requests, socket, transport } = resumeRoom();
+    const recap = { sequence: 21, status: "completed" };
+    socket.receive({ type: "snapshot", snapshot: recap });
+    transport.connect = () => {
+      throw new DOMException("Connection blocked", "SecurityError");
+    };
+    const pending = store().joinOnline("NEXT", "follow");
+    requests[0]!.resolve({ ...follow, code: "NEXT" });
+    await pending;
+    expect(store()).toMatchObject({
+      snapshot: recap,
+      error: "Connection blocked",
+      connection: "connected",
+    });
+    expect(storage.getItem(seatKey)).toBe(JSON.stringify(lead));
+    expect(socket.readyState).toBe(WebSocket.OPEN);
   });
 
   it("keeps the previous seat and latest error when both requests fail", async () => {
@@ -165,12 +202,12 @@ describe("the online room store", () => {
     store().leaveGame();
     const pending = store().joinOnline("LATE", "follow");
     store().resumeHotseat();
-    const view = store().snapshot;
+    const view = structuredClone(store().snapshot);
     requests[0]!.resolve(follow);
     await pending;
 
     expect(store().mode).toBe("hotseat");
-    expect(store().snapshot).toBe(view);
+    expect(store().snapshot).toEqual(view);
     expect(storage.getItem(seatKey)).toBeNull();
     expect(sockets).toHaveLength(0);
   });
@@ -216,7 +253,16 @@ describe("the online room store", () => {
     const pending = store().joinOnline("LATE", "follow");
     if (exit === "newSolo") store().newSolo("follow");
     else store()[exit]();
-    const chosen = store();
+    const { screen, mode, snapshot, connection, partnerPresence, onlineSeat, error } = store();
+    const chosen = structuredClone({
+      screen,
+      mode,
+      snapshot,
+      connection,
+      partnerPresence,
+      onlineSeat,
+      error,
+    });
     requests[0]!.resolve(follow);
     await pending;
     socket.open();
@@ -225,7 +271,7 @@ describe("the online room store", () => {
     socket.close(4401, "stale");
     vi.advanceTimersByTime(60_000);
 
-    expect(store()).toEqual(chosen);
+    expect(store()).toMatchObject(chosen);
     expect(sockets).toHaveLength(1);
     expect(storage.getItem(seatKey)).toBe(exit === "forgetOnline" ? null : JSON.stringify(lead));
   });
@@ -241,7 +287,7 @@ describe("the online room store", () => {
     socket.open();
     socket.receive({ type: "presence", partner: "connected" });
     store().resumeHotseat();
-    const view = store().snapshot;
+    const view = structuredClone(store().snapshot);
     expect(socket.readyState).toBe(WebSocket.CLOSED);
     socket.receive({ type: "snapshot", snapshot: { sequence: 42 } });
     socket.receive({ type: "presence", partner: "away" });
@@ -254,7 +300,7 @@ describe("the online room store", () => {
       partnerPresence: null,
       error: null,
     });
-    expect(store().snapshot).toBe(view);
+    expect(store().snapshot).toEqual(view);
     expect(sockets).toHaveLength(1);
   });
 

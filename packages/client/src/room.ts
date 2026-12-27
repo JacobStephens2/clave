@@ -56,10 +56,13 @@ function seatFrom(value: Partial<OnlineSeat> | null): OnlineSeat | null {
   if (
     !value ||
     typeof value.code !== "string" ||
+    !value.code.trim() ||
     (value.role !== "lead" && value.role !== "follow") ||
-    typeof value.seatToken !== "string"
-  )
+    typeof value.seatToken !== "string" ||
+    !value.seatToken
+  ) {
     return null;
+  }
   return { code: value.code, role: value.role, seatToken: value.seatToken };
 }
 
@@ -96,8 +99,7 @@ export function createRoom(transport: RoomTransport, publish: (update: Partial<R
     if (previous.retry !== null) window.clearTimeout(previous.retry);
   }
 
-  function connect(current: ActiveSeat) {
-    const socket = transport.connect();
+  function connect(current: ActiveSeat, socket: RoomSocket) {
     current.socket = socket;
     const ownsSocket = () => active === current && current.socket === socket;
     socket.addEventListener("open", () => {
@@ -152,17 +154,24 @@ export function createRoom(transport: RoomTransport, publish: (update: Partial<R
       current.retry = window.setTimeout(() => {
         if (active !== current) return;
         current.retry = null;
-        connect(current);
+        try {
+          connect(current, transport.connect());
+        } catch (error) {
+          publish({
+            connection: "offline",
+            error: error instanceof Error ? error.message : "Could not reconnect.",
+          });
+        }
       }, delay);
       publish({ partnerPresence: null, connection: "reconnecting" });
     });
   }
 
-  function enter(seat: OnlineSeat) {
+  function enter(seat: OnlineSeat, socket: RoomSocket) {
     detach();
     const current: ActiveSeat = { seat, socket: null, sequence: null, retry: null, delay: 1000 };
     active = current;
-    connect(current);
+    connect(current, socket);
     publish({
       onlineSeat: { code: seat.code, role: seat.role },
       hasOnlineResume: true,
@@ -182,8 +191,15 @@ export function createRoom(transport: RoomTransport, publish: (update: Partial<R
       if (pending !== choice) return;
       const seat = seatFrom(response);
       if (!seat) throw new Error(requestFailure(code));
-      localStorage.setItem(ONLINE_KEY, JSON.stringify(seat));
-      enter(seat);
+      // Keep the current Room until the replacement can both connect and be saved.
+      const socket = transport.connect();
+      try {
+        localStorage.setItem(ONLINE_KEY, JSON.stringify(seat));
+      } catch (error) {
+        socket.close();
+        throw error;
+      }
+      enter(seat, socket);
     } catch (error) {
       if (pending !== choice) return;
       publish({ error: error instanceof Error ? error.message : requestFailure(code) });
@@ -208,8 +224,15 @@ export function createRoom(transport: RoomTransport, publish: (update: Partial<R
     resume() {
       pending = null;
       const seat = readOnlineSeat();
-      if (seat) enter(seat);
-      else publish({ error: "No saved room seat was found.", hasOnlineResume: false });
+      if (!seat) {
+        publish({ error: "No saved room seat was found.", hasOnlineResume: false });
+        return;
+      }
+      try {
+        enter(seat, transport.connect());
+      } catch (error) {
+        publish({ error: error instanceof Error ? error.message : "Could not reconnect." });
+      }
     },
     send(action: GameAction) {
       if (!active || active.sequence === null || active.socket?.readyState !== WebSocket.OPEN) {
