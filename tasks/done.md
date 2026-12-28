@@ -1,3 +1,4 @@
+- [x] Handle active-room deployment deferrals in CI, verify the live commit and public health, and cover blocked releases and deployment failures with a regression test.
 - [x] Apply the game identifier rule during Rehydration and end games with seed-bearing identifiers as Unresumable (issue #97).
 - [x] Persist browser Rehydration results for Hot-seat games and Solo dances during Hydrate and Resume, preserving the human role and retiring unusable logs once (issue #84).
 - [x] Explain claiming the song bonus and the choice to make a call at the table, in First dance and in the rulebook.

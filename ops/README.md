@@ -79,9 +79,15 @@ branch dynamically. Do not add required environment reviewers if deployment shou
 remain automatic.
 
 Inspect the workflow's `deploy` job and `/release.json` to identify the live release.
-If the active-room guard blocks a release, finish the game and rerun the workflow
-on the default branch. A superseded run intentionally fails before connecting; its
-newer default-branch run owns deployment.
+When the guard reports recent activity and exits 2, CI verifies public health and
+checks that the same commit is still live. The job then reports a **deferred**
+release with a warning and both commits in the run summary. A green job can mean
+the previous release is still serving players. Finish the games or allow 48 hours
+without activity, then run CI on the default branch to retry. Other SSH errors,
+failed health checks and unexpected live commits fail the job.
+
+A superseded run intentionally fails before connecting. The newer default-branch
+run owns deployment.
 
 ## Manual release fallback
 
