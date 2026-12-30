@@ -127,9 +127,9 @@ export function rehydrateEnvelope(stored: unknown): Rehydration {
   const fallbackOriginState = originState
     ? undefined
     : GameStateSchema.safeParse(field(frame.data.origin, "state"));
-  const originSeed =
+  const readableOriginSeed =
     originState?.seed ?? (fallbackOriginState?.success ? fallbackOriginState.data.seed : undefined);
-  const storedSeeds = [frame.data.seed, state?.seed, originSeed];
+  const storedSeeds = [frame.data.seed, state?.seed, readableOriginSeed];
   if (
     (state && containsStoredSeed(state.gameId, storedSeeds)) ||
     (originState && containsStoredSeed(originState.gameId, storedSeeds))
@@ -246,7 +246,7 @@ function unresumable(stored: unknown, reason: string): Rehydration {
     base.state.seed,
     field(stored, "seed"),
     field(field(stored, "state"), "seed"),
-    replayOriginSeed(stored),
+    rawReplayOriginSeed(stored),
   ];
   const state: GameState = {
     ...base.state,
@@ -291,14 +291,14 @@ function newGameOptions(stored: unknown): { seed: ShuffleSeed; gameId?: string }
       seed,
       rawSeed,
       field(state, "seed"),
-      replayOriginSeed(stored),
+      rawReplayOriginSeed(stored),
     ])
     ? { seed, gameId: gameId.data }
     : { seed };
 }
 
 /** The raw seed field on a stored envelope's replay-origin state, whatever else reads. */
-function replayOriginSeed(stored: unknown): unknown {
+function rawReplayOriginSeed(stored: unknown): unknown {
   return field(field(field(stored, "origin"), "state"), "seed");
 }
 
