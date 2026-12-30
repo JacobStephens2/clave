@@ -120,10 +120,19 @@ export function rehydrateEnvelope(stored: unknown): Rehydration {
   const state = readableState(frame.data.state, content);
   const origin = ReplayOriginSchema.optional().safeParse(frame.data.origin);
   const originState = origin.data?.state;
-  const storedSeeds = [frame.data.seed, state?.seed];
+  // The seed on a readable replay-origin state dealt the hands the live state may still
+  // hold, even when the live seed fields name another seed and even when the origin's
+  // retired logs cannot be read. An origin state that does not read as a game state
+  // carries no such seed: its raw fields do not taint the live identifier.
+  const fallbackOriginState = originState
+    ? undefined
+    : GameStateSchema.safeParse(field(frame.data.origin, "state"));
+  const readableOriginSeed =
+    originState?.seed ?? (fallbackOriginState?.success ? fallbackOriginState.data.seed : undefined);
+  const storedSeeds = [frame.data.seed, state?.seed, readableOriginSeed];
   if (
     (state && containsStoredSeed(state.gameId, storedSeeds)) ||
-    (originState && containsStoredSeed(originState.gameId, [...storedSeeds, originState.seed]))
+    (originState && containsStoredSeed(originState.gameId, storedSeeds))
   )
     return unresumable(stored, SEED_IN_GAME_ID);
   // A previous version's state carries its numeric seed and shuffle state, which this release
@@ -233,7 +242,12 @@ function upgraded(frame: StoredFrame, state: GameState): Rehydration {
  */
 function unresumable(stored: unknown, reason: string): Rehydration {
   const base = readableStoredGame(stored) ?? createEnvelope(newGameOptions(stored));
-  const seeds = [base.state.seed, field(stored, "seed"), field(field(stored, "state"), "seed")];
+  const seeds = [
+    base.state.seed,
+    field(stored, "seed"),
+    field(field(stored, "state"), "seed"),
+    rawReplayOriginSeed(stored),
+  ];
   const state: GameState = {
     ...base.state,
     engineVersion: ENGINE_VERSION,
@@ -272,9 +286,20 @@ function newGameOptions(stored: unknown): { seed: ShuffleSeed; gameId?: string }
       : REPLACEMENT_SEED;
   const state = field(stored, "state");
   const gameId = GameStateSchema.shape.gameId.safeParse(field(state, "gameId"));
-  return gameId.success && !containsStoredSeed(gameId.data, [seed, rawSeed, field(state, "seed")])
+  return gameId.success &&
+    !containsStoredSeed(gameId.data, [
+      seed,
+      rawSeed,
+      field(state, "seed"),
+      rawReplayOriginSeed(stored),
+    ])
     ? { seed, gameId: gameId.data }
     : { seed };
+}
+
+/** The raw seed field on a stored envelope's replay-origin state, whatever else reads. */
+function rawReplayOriginSeed(stored: unknown): unknown {
+  return field(field(field(stored, "origin"), "state"), "seed");
 }
 
 function containsStoredSeed(text: string, seeds: unknown[]): boolean {
