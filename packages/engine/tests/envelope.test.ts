@@ -149,6 +149,51 @@ describe("resume envelope", () => {
         }),
       ],
       [
+        "live identifier carrying the replay origin seed, with divergent live seeds",
+        (envelope) => ({
+          ...envelope,
+          seed: "cd".repeat(32),
+          state: { ...envelope.state, seed: "cd".repeat(32), gameId: lowerId },
+          origin: { state: { ...envelope.state, gameId: "ORIGIN" }, retiredLogs: [] },
+        }),
+      ],
+      [
+        "live identifier carrying the replay origin seed, with unreadable retired logs",
+        (envelope) => ({
+          ...envelope,
+          seed: "cd".repeat(32),
+          state: { ...envelope.state, seed: "cd".repeat(32), gameId: lowerId },
+          origin: {
+            state: { ...envelope.state, gameId: "ORIGIN" },
+            retiredLogs: [{ engineVersion: "current", reason: "replay-mismatch", actions: [] }],
+          },
+        }),
+      ],
+      [
+        "a copy of the replay origin seed in the stored dance log, with divergent live seeds",
+        (envelope) => ({
+          ...envelope,
+          seed: "cd".repeat(32),
+          state: {
+            ...envelope.state,
+            seed: "cd".repeat(32),
+            gameId: lowerId,
+            log: [{ sequence: 0, role: null, kind: "system", message: `Game ${lowerId}` }],
+          },
+          origin: { state: { ...envelope.state, gameId: "ORIGIN" }, retiredLogs: [] },
+        }),
+      ],
+      [
+        "unreadable content with the replay origin seed in the live identifier",
+        (envelope) => ({
+          ...envelope,
+          contentBytes: "{}",
+          seed: "cd".repeat(32),
+          state: { ...envelope.state, seed: "cd".repeat(32), gameId: lowerId },
+          origin: { state: { ...envelope.state, gameId: "ORIGIN" }, retiredLogs: [] },
+        }),
+      ],
+      [
         "invalid frame with readable state",
         (envelope) => ({
           ...envelope,
@@ -192,6 +237,33 @@ describe("resume envelope", () => {
         envelope: result.envelope,
         detail: null,
       });
+    });
+
+    // The live seed fields name a different seed than the one that dealt the hidden hand.
+    // The dealt seed sits only in the live game id and on the replay origin.
+    it("does not publish the shuffle seed that dealt the hidden hand", () => {
+      const liveSeed = "cd".repeat(32);
+      const dealt = createEnvelope({ seed, gameId: "ROOM7" });
+      const hiddenHand = dealt.state.players.follow.hand.map((card) => card.instanceId);
+      const value = {
+        ...dealt,
+        seed: liveSeed,
+        state: { ...dealt.state, seed: liveSeed, gameId: lowerId },
+        origin: { state: { ...dealt.state, gameId: "ORIGIN" }, retiredLogs: [] },
+      };
+
+      const result = rehydrateEnvelope(stored(value));
+      const published = JSON.stringify(envelopeSnapshot(result.envelope, "lead")).toLowerCase();
+
+      expect(
+        createGame({ seed, gameId: "ROOM7" }).players.follow.hand.map((card) => card.instanceId),
+      ).toEqual(hiddenHand);
+      for (const instanceId of hiddenHand) expect(published).not.toContain(instanceId);
+      expect(published.includes(seed)).toBe(false);
+      for (const role of roles)
+        expect(JSON.stringify(envelopeSnapshot(result.envelope, role)).toLowerCase()).not.toContain(
+          seed,
+        );
     });
   });
 
