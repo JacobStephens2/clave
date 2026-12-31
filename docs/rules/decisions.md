@@ -443,7 +443,7 @@ couple at 1 Connection loses the dance on one, whatever the card pays.
 Reason: at 1 Connection a bold ask was nearly always worth the risk, and a Recovery card was
 nearly never worth holding: strong pairs used Return to Basic and Reconnect in 0–1% of songs.
 At 2, asking for something your partner can really dance matters, and with one of the two now
-in each starter they are used in 27–34% and 31–37%. The price falls on pairs who have not
+in each starter they are used in 26–34% and 27–37%. The price falls on pairs who have not
 noticed it: an average pair that still judged a drop at its old cost lost 46% of its songs,
 measured on an earlier draft of these numbers.
 
@@ -458,10 +458,10 @@ the 2026-10-23 rulings.
 
 Reason: at 8 Style, Show me something was 36–40% of a strong pair's calls, whoever was
 listening. A flatter table makes the right ask depend on your partner and the floor. On Social
-no call is now more than 26% of a strong pair's calls: Open it up is 20–25%, Change the room
-17–26%, Show me something 14–19%, Stay close 10–18%, Style it 13–16%, Echo me 6–8% and Stay
-with me 3–8%. Class Night is less even: strong pairs there hardly use Stay with me (under 1%),
-and Change the room is about 30% of their calls.
+no call is now more than 26% of a strong pair's calls: Open it up is 18–25%, Change the room
+16–26%, Show me something 14–19%, Stay close 8–18%, Style it 12–16%, Echo me 6–9% and Stay
+with me 3–8%. Class Night is less even: most strong pairs there hardly use Stay with me (under
+1%), and Change the room is 30–31% of their calls.
 
 Status: proposed. Not adopted until Jacob confirms.
 
@@ -471,7 +471,7 @@ The Variety phrase bonus pays **+2 Style** per position beyond the first, not +1
 
 Reason: moving the couple costs a card and often a lesson, and 1 Style did not cover it. Strong
 pairs put Half-Open on the floor in 14–31% of songs and Half-Closed in 0–9%; now those are
-37–54% and 59–66%.
+26–54% and 56–66%.
 
 Status: proposed. Not adopted until Jacob confirms.
 
@@ -484,7 +484,7 @@ or a song card that asks what a Move is worth reads the Move alone. The other th
 positions still score nothing.
 
 Reason: Half-Closed takes four Moves and costs a $2 lesson, and strong pairs put it on the
-floor in only 0–9% of songs. With this and the dearer Variety bonus it is there in 59–66%.
+floor in only 0–9% of songs. With this and the dearer Variety bonus it is there in 56–66%.
 
 Status: proposed. Not adopted until Jacob confirms.
 
@@ -494,8 +494,8 @@ Song card 4, "Make it count", now favours **Stay close** (was Open it up), as so
 does. Its bonus is unchanged, and both starters can answer the call.
 
 Reason: Open it up was the favoured call on two of the first four 8-counts, and it crowded out
-the other asks. With this and the ruling on the seven calls, Open it up is 20–25% of a strong
-pair's calls and Stay close 10–18%.
+the other asks. With this and the ruling on the seven calls, Open it up is 18–25% of a strong
+pair's calls and Stay close 8–18%.
 
 Status: proposed. Not adopted until Jacob confirms.
 
@@ -505,7 +505,7 @@ Change of Place (Enchufla) goes from 2 Style to **3**.
 
 Reason: it cost the same lesson as New York Walk and danced from the same positions for 1 Style
 less, so there was no reason to learn it: it was danced in 0–3% of strong pairs' songs, and now
-in 12–33%.
+in 8–33%.
 
 Status: proposed. Not adopted until Jacob confirms.
 
@@ -516,7 +516,7 @@ and their two copies in the Advanced deck are the same.
 
 Reason: with both at 4 and the rest of these numbers in place, strong pairs could stop dancing
 them. The best-scoring pair in an independent check danced Sombrero in 3.6% of its songs and
-Follow Double Turn in 0.2%. At 5, strong pairs dance them in 9–72% and 5–68% of songs. The range
+Follow Double Turn in 0.2%. At 5, strong pairs dance them in 9–72% and 5–80% of songs. The range
 is wide because pairs still tend to favour one or the other. They remain a choice, not a need:
 two pairs barred from Advanced lessons still scored 118 and 120, as well as the rest.
 
@@ -528,7 +528,7 @@ Arm Overhead (Lead) and Arm Overhead (Follow) go from 1 Style to **2** each. The
 flourish a Move danced from any position, and are still Intermediate lessons.
 
 Reason: at 1 Style a $2 private lesson paid no more than Hand Twist, a $1 class that both
-starters already hold. At 2, strong pairs have them on the floor in 40–46% (Lead) and 29–46%
+starters already hold. At 2, strong pairs have them on the floor in 25–46% (Lead) and 29–46%
 (Follow) of songs.
 
 Status: proposed. Not adopted until Jacob confirms.
@@ -541,7 +541,7 @@ Intermediate deck is now 22 cards and the Advanced deck 4. This supersedes the C
 tag kept by the 2026-07-19 veracity audit and repeated in the 2026-10-23 ruling on Ponche.
 
 Reason: a Closed-only Pose sold only in the montuno reached the floor in 0–4% of strong pairs'
-songs, so the game's showiest finish was hardly ever seen; it is now 47–53%. The tag is a
+songs, so the game's showiest finish was hardly ever seen; it is now 45–53%. The tag is a
 balance choice, not a claim about the dance: the audit chose Closed-only and Advanced as the
 safer expression, and this gives up some of that.
 
@@ -598,10 +598,10 @@ Status: proposed. Not adopted until Jacob confirms.
 
 The measurements in the 2026-12-31 rulings come from a simulator, not from people. "Strong"
 pairs are trained from nothing on the rules they are measured on: five pairs on the old rules
-and six on Social, over 16,000 songs each, given as the lowest and highest pair. An independent
-check trained two more old-rules pairs, which is where the 9% for Half-Closed comes from.
+and twelve on Social, six of them an independent check's, over 16,000 songs each, given as the lowest and highest pair. That check
+also trained two more old-rules pairs, which is where the 9% for Half-Closed comes from.
 Another pair could fall outside any of these ranges. Every card is on the floor in at least 5%
-of each of the six Social pairs' songs; the lowest is Follow Double Turn, at 5.5% for one pair.
+of each of the twelve Social pairs' songs; the lowest is Follow Double Turn, at 5.5% for one pair.
 Before, seven of the 24 were under 5% for all five pairs (Lead Left Turn, Cross Body Lead —
 Open, Hesitation, Enchufla, Dip, Return to Basic and Reconnect). "Average" and "beginner" are
 the same two fixed players throughout, over 16,000 songs. The couch gate still has the last
