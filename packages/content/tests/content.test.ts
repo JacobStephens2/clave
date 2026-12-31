@@ -16,14 +16,20 @@ import {
   type Position,
 } from "../src/index.js";
 
+const starters = [
+  ["Lead", content.decks.starter],
+  ["Follow", content.decks.starterFollow!],
+] as const;
+type Deck = typeof content.decks.starter;
+
 const count = (entries: readonly { count: number }[]) =>
   entries.reduce((sum, entry) => sum + entry.count, 0);
 
 describe("v1 content", () => {
   it("matches the card-list counts", () => {
-    expect(count(content.decks.starter)).toBe(8);
-    expect(count(content.decks.intermediate)).toBe(20);
-    expect(count(content.decks.advanced)).toBe(6);
+    for (const [, starter] of starters) expect(count(starter)).toBe(9);
+    expect(count(content.decks.intermediate)).toBe(22);
+    expect(count(content.decks.advanced)).toBe(4);
     expect(count(content.decks.full.lead)).toBe(16);
     expect(count(content.decks.full.follow)).toBe(16);
     expect(content.song.cards).toHaveLength(16);
@@ -32,6 +38,7 @@ describe("v1 content", () => {
   it("references defined cards and preserves the exact bytes/hash pair", () => {
     const ids = [
       ...content.decks.starter,
+      ...content.decks.starterFollow!,
       ...content.decks.intermediate,
       ...content.decks.advanced,
       ...content.decks.full.lead,
@@ -64,6 +71,7 @@ describe("v1 content", () => {
 
     for (const deck of [
       content.decks.starter,
+      content.decks.starterFollow!,
       content.decks.full.lead,
       content.decks.full.follow,
     ]) {
@@ -78,73 +86,87 @@ describe("v1 content", () => {
     }
   });
 
-  it("gives the starter two real ways to dance from Closed and a Flourish to answer with", () => {
+  it("deals each role its own nine cards, with two ways to dance from Closed", () => {
     expect(content.decks.starter).toEqual([
       { cardId: "pos_001", count: 2 },
       { cardId: "pos_002", count: 1 },
       { cardId: "mov_001", count: 1 },
-      { cardId: "mov_002", count: 1 },
       { cardId: "mov_003", count: 1 },
+      { cardId: "mov_004", count: 1 },
       { cardId: "mov_013", count: 1 },
       { cardId: "flo_003", count: 1 },
+      { cardId: "rec_001", count: 1 },
     ]);
-
-    const starterIds = new Set(content.decks.starter.map((entry) => entry.cardId));
-    const closedMoves = content.cards
-      .filter(
-        (card): card is MoveCard =>
-          card.type === "move" && starterIds.has(card.id) && card.positions.includes("Closed"),
-      )
-      .map((card) => card.id);
-    expect(closedMoves).toEqual(["mov_001", "mov_013"]);
-
-    const instances = content.decks.starter.flatMap((entry) =>
-      Array.from({ length: entry.count }, (_, copy) => `${entry.cardId}:${copy}`),
+    expect(content.decks.starterFollow).toEqual([
+      { cardId: "pos_001", count: 2 },
+      { cardId: "pos_002", count: 1 },
+      { cardId: "mov_001", count: 1 },
+      { cardId: "mov_002", count: 1 },
+      { cardId: "mov_006", count: 1 },
+      { cardId: "mov_005", count: 1 },
+      { cardId: "flo_003", count: 1 },
+      { cardId: "rec_002", count: 1 },
+    ]);
+    const closedMoves = starters.map(([, starter]) =>
+      starter
+        .map((entry) => cardsById[entry.cardId]!)
+        .filter((card) => card.type === "move" && card.positions.includes("Closed"))
+        .map((card) => card.id),
     );
-    let hands = 0;
-    let matchingHands = 0;
-    let handsWithClosed = 0;
-    let handsWithClosedMatch = 0;
-    let handsWithoutPosition = 0;
-    let handsWithFlourish = 0;
+    expect(closedMoves).toEqual([
+      ["mov_001", "mov_013"],
+      ["mov_001", "mov_006"],
+    ]);
+  });
+
+  /** What the 126 four-card hands of a starter hold. */
+  function openingHands(starter: Deck) {
+    const instances = starter.flatMap((entry) =>
+      Array.from({ length: entry.count }, () => cardsById[entry.cardId]!),
+    );
+    const found = {
+      hands: 0,
+      matchingHands: 0,
+      handsWithClosed: 0,
+      handsWithClosedMatch: 0,
+      handsWithoutPosition: 0,
+      handsWithFlourish: 0,
+      handsWithRecovery: 0,
+    };
     for (let first = 0; first < instances.length; first += 1)
       for (let second = first + 1; second < instances.length; second += 1)
         for (let third = second + 1; third < instances.length; third += 1)
           for (let fourth = third + 1; fourth < instances.length; fourth += 1) {
-            const hand = [first, second, third, fourth].map(
-              (index) => cardsById[instances[index]!.split(":")[0]!]!,
-            );
+            const hand = [first, second, third, fourth].map((index) => instances[index]!);
             const positions = hand.filter((card) => card.type === "position");
             const moves = hand.filter((card): card is MoveCard => card.type === "move");
-            hands += 1;
-            if (
-              positions.some((position) =>
-                moves.some((move) => move.positions.includes(position.position)),
-              )
-            )
-              matchingHands += 1;
-            if (positions.length === 0) handsWithoutPosition += 1;
-            if (hand.some((card) => card.type === "flourish")) handsWithFlourish += 1;
-            if (positions.some((position) => position.position === "Closed")) {
-              handsWithClosed += 1;
-              if (moves.some((move) => move.positions.includes("Closed")))
-                handsWithClosedMatch += 1;
+            const dances = (position: Position) =>
+              moves.some((move) => move.positions.includes(position));
+            found.hands += 1;
+            if (positions.some((card) => dances(card.position))) found.matchingHands += 1;
+            if (positions.length === 0) found.handsWithoutPosition += 1;
+            if (hand.some((card) => card.type === "flourish")) found.handsWithFlourish += 1;
+            if (hand.some((card) => card.type === "recovery")) found.handsWithRecovery += 1;
+            if (positions.some((card) => card.position === "Closed")) {
+              found.handsWithClosed += 1;
+              if (dances("Closed")) found.handsWithClosedMatch += 1;
             }
           }
-    expect({
-      hands,
+    return found;
+  }
+
+  it.each([
+    ["Lead", content.decks.starter, 98],
+    ["Follow", content.decks.starterFollow!, 102],
+  ])("opens the dance from most of the %s's hands", (_role, starter, matchingHands) => {
+    expect(openingHands(starter)).toEqual({
+      hands: 126,
       matchingHands,
-      handsWithClosed,
-      handsWithClosedMatch,
-      handsWithoutPosition,
-      handsWithFlourish,
-    }).toEqual({
-      hands: 70,
-      matchingHands: 62,
-      handsWithClosed: 35,
-      handsWithClosedMatch: 25,
-      handsWithoutPosition: 5,
-      handsWithFlourish: 35,
+      handsWithClosed: 56,
+      handsWithClosedMatch: 36,
+      handsWithoutPosition: 15,
+      handsWithFlourish: 56,
+      handsWithRecovery: 56,
     });
   });
 
@@ -203,9 +225,9 @@ const callRules = () => {
   return rules;
 };
 
-/** Could a pair holding only starter cards satisfy `condition`? */
-function answerableFromStarter(condition: BonusCondition): boolean {
-  const starter = content.decks.starter.map((entry) => cardsById[entry.cardId]!);
+/** Could a dancer holding only `deck` answer `condition`, called by a partner holding only `partner`? */
+function answerableFromStarter(condition: BonusCondition, deck: Deck, partner: Deck): boolean {
+  const starter = deck.map((entry) => cardsById[entry.cardId]!);
   const moves = starter.filter((card): card is MoveCard => card.type === "move");
   const positions = starter.filter((card) => card.type === "position");
   switch (condition.op) {
@@ -220,8 +242,8 @@ function answerableFromStarter(condition: BonusCondition): boolean {
     case "positionChanged":
       return new Set(positions.map((card) => card.type === "position" && card.position)).size > 1;
     case "partnerPlayedMovePhrase":
-      // Both players deal from the same starter, so any Move the caller danced can be echoed.
-      return moves.length > 0;
+      // The starters differ, so an echo needs a Move that both of them hold.
+      return moves.some((move) => partner.some((entry) => entry.cardId === move.id));
     default:
       return false;
   }
@@ -235,28 +257,28 @@ describe("the call · rulebook §7.1", () => {
       {
         id: "call_001",
         name: "Stay with me",
-        style: 0,
+        style: 1,
         condition: { op: "moveStyleAtLeast", value: 0 },
       },
       {
         id: "call_002",
         name: "Open it up",
-        style: 1,
+        style: 2,
         condition: { op: "moveFrom", positions: ["Open", "Half-Open"] },
       },
-      { id: "call_003", name: "Change the room", style: 3, condition: { op: "positionChanged" } },
-      { id: "call_004", name: "Echo me", style: 2, condition: { op: "partnerPlayedMovePhrase" } },
+      { id: "call_003", name: "Change the room", style: 4, condition: { op: "positionChanged" } },
+      { id: "call_004", name: "Echo me", style: 5, condition: { op: "partnerPlayedMovePhrase" } },
       {
         id: "call_005",
         name: "Stay close",
         style: 4,
         condition: { op: "moveFrom", positions: ["Closed", "Half-Closed"] },
       },
-      { id: "call_006", name: "Style it", style: 4, condition: { op: "flourishPlayed" } },
+      { id: "call_006", name: "Style it", style: 5, condition: { op: "flourishPlayed" } },
       {
         id: "call_007",
         name: "Show me something",
-        style: 8,
+        style: 4,
         condition: { op: "moveStyleAtLeast", value: 3 },
       },
     ]);
@@ -265,7 +287,7 @@ describe("the call · rulebook §7.1", () => {
 
   it("sets the afinque table, the in-the-pocket Style, and the dropped-call cost", () => {
     expect(callRules()).toMatchObject({
-      missConnectionCost: 1,
+      missConnectionCost: 2,
       inPocketStyle: 1,
       afinqueBonus: [0, 0, 1, 1, 2],
       resetAfinqueAtPhraseEnd: true,
@@ -277,7 +299,7 @@ describe("the call · rulebook §7.1", () => {
       "call_001",
       "call_002",
       "call_003",
-      "call_002",
+      "call_005",
       "call_005",
       "call_004",
       "call_006",
@@ -296,21 +318,27 @@ describe("the call · rulebook §7.1", () => {
       if (song.favouredCall) expect(ids.has(song.favouredCall)).toBe(true);
   });
 
-  it("only favours a call the starter deck can answer before the montuno", () => {
-    const options = new Map(callRules().options.map((option) => [option.id, option]));
-    for (const song of content.song.cards.slice(0, 8)) {
-      if (!song.favouredCall) continue;
-      const option = options.get(song.favouredCall)!;
-      expect({
-        song: song.id,
-        call: option.id,
-        answerable: answerableFromStarter(option.condition),
-      }).toEqual({ song: song.id, call: option.id, answerable: true });
-    }
-    expect(content.song.cards.slice(0, 8).map((song) => song.favouredCall)).not.toContain(
-      "call_007",
-    );
-  });
+  it.each([
+    ["Lead", content.decks.starter, content.decks.starterFollow!],
+    ["Follow", content.decks.starterFollow!, content.decks.starter],
+  ])(
+    "only favours a call the %s's starter can answer before the montuno",
+    (_role, deck, partner) => {
+      const options = new Map(callRules().options.map((option) => [option.id, option]));
+      for (const song of content.song.cards.slice(0, 8)) {
+        if (!song.favouredCall) continue;
+        const option = options.get(song.favouredCall)!;
+        expect({
+          song: song.id,
+          call: option.id,
+          answerable: answerableFromStarter(option.condition, deck, partner),
+        }).toEqual({ song: song.id, call: option.id, answerable: true });
+      }
+      expect(content.song.cards.slice(0, 8).map((song) => song.favouredCall)).not.toContain(
+        "call_007",
+      );
+    },
+  );
 
   it("implements every condition the content asks for", () => {
     const used: BonusCondition["op"][] = [

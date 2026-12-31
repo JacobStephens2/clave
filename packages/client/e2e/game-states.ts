@@ -2,7 +2,7 @@ import { content } from "@clave/content";
 import {
   applyEnvelopeAction,
   createEnvelope,
-  snapshotFor,
+  envelopeSnapshot,
   type GameAction,
   type PlayerSnapshot,
   type ResumeEnvelope,
@@ -24,11 +24,12 @@ const HOTSEAT_KEY = "clave.hotseat.v1";
 const SEEDS = [101, 203, 307, 409, 511, 613, 719, 821, 923, 1031].map(testSeed);
 
 /**
- * The fixed deal most specs open with. It gives the Lead Hand Twist, Cross Body Lead -
- * Closed, Closed Position and Open Position, so the first Position in hand matches the
- * hand's only Move, and the Follow a Move she can dance from Closed.
+ * The fixed deal most specs open with. It gives the Lead Cross Body Lead - Closed,
+ * Closed Position, Open Position and Hand Twist, so the first Position in hand matches the
+ * hand's only Move, and the Follow a Move she can dance from Closed. The Lead's
+ * next hand opens the floor again.
  */
-export const OPENING_DEAL_SEED = testSeed(20);
+export const OPENING_DEAL_SEED = testSeed(503);
 
 /**
  * Deals the same cards every game: the store mints its seed from 32 bytes of
@@ -71,13 +72,15 @@ interface Manner {
    * this is the road to a dropped call and then to the drop that ends the dance.
    */
   readonly ignoresCalls?: boolean;
+  /** The level to play at, for a moment the default one ends the dance before. */
+  readonly level?: string;
   /** Buy a pose Flourish and keep it in hand, for the cierre on the song's last 8-count. */
   readonly savesPose?: boolean;
 }
 
 /** Whether a Flourish in the active player's hand is a pose — the Dip and the Ponche are. */
 function isPose(envelope: ResumeEnvelope, instanceId: string): boolean {
-  const held = snapshotFor(envelope.state, envelope.state.activeRole, content).self.hand.find(
+  const held = envelopeSnapshot(envelope, envelope.state.activeRole).self.hand.find(
     (entry) => entry.instanceId === instanceId,
   );
   return held?.card.type === "flourish" && held.card.pose;
@@ -90,21 +93,25 @@ function isPose(envelope: ResumeEnvelope, instanceId: string): boolean {
  */
 export function answeringPlay(envelope: ResumeEnvelope): GameAction | undefined {
   const role = envelope.state.activeRole;
-  const reading = snapshotFor(envelope.state, role, content);
+  const reading = envelopeSnapshot(envelope, role);
   if (!reading.call || reading.call.met) return undefined;
   return reading.legalActions.find((action) => {
     if (!["PLAY_OPEN", "PLAY_MOVE", "TRANSITION", "PLAY_FLOURISH"].includes(action.type))
       return false;
     const attempt = applyEnvelopeAction(envelope, action);
-    return attempt.ok && (snapshotFor(attempt.envelope.state, role, content).call?.met ?? false);
+    return attempt.ok && (envelopeSnapshot(attempt.envelope, role).call?.met ?? false);
   });
 }
 
 function play(seed: string, moment: Moment, manner: Manner): ResumeEnvelope | null {
-  let envelope = createEnvelope({ seed, gameId: "hot-test" });
+  let envelope = createEnvelope({
+    seed,
+    gameId: "hot-test",
+    ...(manner.level ? { level: manner.level } : {}),
+  });
   let found: ResumeEnvelope | null = null;
 
-  const view = () => snapshotFor(envelope.state, envelope.state.activeRole, content);
+  const view = () => envelopeSnapshot(envelope, envelope.state.activeRole);
   const take = (action: GameAction) => {
     const result = applyEnvelopeAction(envelope, action);
     if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
@@ -199,7 +206,7 @@ export function gameAt(moment: Moment, manner: Manner = {}): ResumeEnvelope {
 
 /** The active player's view of a seeded game, for reading what the screen should say. */
 export function viewOf(envelope: ResumeEnvelope): PlayerSnapshot {
-  return snapshotFor(envelope.state, envelope.state.activeRole, content);
+  return envelopeSnapshot(envelope, envelope.state.activeRole);
 }
 
 /** The game one action later, or null if the engine refuses it: a moment's look ahead. */

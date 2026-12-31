@@ -22,7 +22,7 @@ you win or lose together.
 ## 2. Components
 
 - **Dance cards** — the moves you know:
-  - 2 starter decks of 8 cards (one per player)
+  - 2 starter decks of 9 cards (one for the Lead, one for the Follow)
   - the **Beginner lessons** supply (always available)
   - the **Intermediate lessons** deck (rotating market)
   - the **Advanced lessons** deck (available in the montuno)
@@ -42,7 +42,8 @@ Everything you play changes or builds on this shared state.
 
 **Positions.** Open (two-hand facing), Closed (full partner frame), Half-Open
 (one-hand facing), and Half-Closed (one-sided frame). Positions are where the couple
-is; they score no Style themselves, but every move needs the right one.
+is; they score no Style themselves, but every move needs the right one. One of them pays
+you for dancing there: a Move danced **from Half-Closed** earns 4 more Style.
 
 **Matching.** Every Move card lists the position(s) it can be danced from. A move may
 only be played if the current position appears on the move card. The tag names the
@@ -54,9 +55,9 @@ only, never on other moves.
 **Style** is how good the dance looks. Moves and flourishes earn the Style printed on
 them, and the song and phrase bonuses grant more.
 
-**Connection** is the couple's hold on each other and the music. You start at 4. You
-lose Connection when you stumble and when a call over you drops; some song bonuses
-restore it. It is capped at 10 and it is worth points at the end - protect it.
+**Connection** is the couple's hold on each other and the music. You start at 3. You
+lose Connection when you stumble, when a call over you drops, and when an 8-count goes by
+without a Move; some song bonuses restore it. It is capped at 10 and it is worth points at the end - protect it.
 
 **The call.** As your dance step ends you can **claim the song bonus** you earned
 or **make a call**. Calling gives up that bonus to ask your partner for one of seven
@@ -77,18 +78,18 @@ lessons to learn new cards.
 ## 4. Setup
 
 1. Decide who is the **Lead** and who is the **Follow**. The Lead is the start player.
-2. Each player takes their **starter deck** of 8 cards:
-   - 2 × Open Position, 1 × Closed Position
-   - 1 × Follow Right Turn, 1 × Follow Left Turn
-   - 1 × Lead Right Turn
-   - 1 × Cross Body Lead — Closed
-   - 1 × Hand Twist
+2. Each player takes their own **starter deck** of 9 cards. Both hold 2 × Open Position,
+   1 × Closed Position, 1 × Follow Right Turn, and 1 × Hand Twist. To these:
+   - the **Lead** adds Lead Right Turn, Lead Left Turn, Cross Body Lead — Closed, and
+     Return to Basic;
+   - the **Follow** adds Follow Left Turn, Hesitation, Cross Body Lead — Open, and
+     Reconnect.
 3. The floor starts **empty**. The Lead chooses the opening Position from their hand
    on their first card play, followed by a matching Move.
 4. Each player shuffles their full starter deck and draws a hand of **4 cards**.
    _Mulligan:_ if your opening hand contains no matching Position and Move, you may
    reveal it, shuffle it back, and draw a new hand once.
-5. Set the Connection marker to **4** and Style to **0**. Each player starts with $0.
+5. Set the Connection marker to **3** and Style to **0**. Each player starts with $0.
 6. Build the **song deck**: the 8 cuerpo cards in order on top of the 8 montuno cards
    in order, face down.
 7. Lay out the lessons:
@@ -96,6 +97,15 @@ lessons to learn new cards.
    - shuffle the **Intermediate lessons** deck and reveal **3 cards** as the market;
    - set the **Advanced lessons** deck aside, face down - it opens when the montuno
      begins.
+
+**Choose your level.** These rules are the **Social**: the floor as it is. Two other nights
+change three numbers and nothing else. Pick one before you deal, and keep it for the song.
+
+| Level           | Start at | An 8-count with no Move | A dropped call |                                          |
+| --------------- | -------- | ----------------------- | -------------- | ---------------------------------------- |
+| **Class Night** | 4        | costs nothing           | −1 Connection  | Learn the songs. The floor forgives you. |
+| **Social**      | 3        | −1 Connection           | −2 Connection  | The floor as it is.                      |
+| **Showcase**    | 3        | −2 Connection           | −2 Connection  | Every quiet 8-count costs twice.         |
 
 ## 5. Playing the Game
 
@@ -162,7 +172,12 @@ its printed Style. It is discarded along with its move.
 ### 6.3 The basic and the stumble
 
 **Dancing the basic.** You may always play zero cards. The couple dances the basic
-step through the 8-count — no Style, no penalty, and the dance state stays as it is.
+step through the 8-count — no Style, and the dance state stays as it is.
+
+**A quiet 8-count.** An 8-count that ends with no Move danced — the basic, or a hold alone —
+costs the couple **1 Connection**, after your song card pays. You are never charged twice:
+a stumble costs only the stumble, a dropped call costs only the drop, and an 8-count whose
+call you covered (7.1) costs nothing more.
 
 **Stumbling.** Instead of dancing, you may declare a **stumble** (usually because
 nothing in your hand matches the current position). Clear the dance state — all cards
@@ -200,7 +215,7 @@ floor does not.
 > **Example.** The floor is Closed and nothing in Beto's hand dances from Closed.
 > Before anything else he plays **Open Position** — adjusting the hold — and then
 > dances **Follow Left Turn** from Open for 1 Style. He gives up this 8-count's song
-> bonus, but the dance did not fall apart, and he may still make a call.
+> bonus, but he danced a Move, so it costs no Connection, and he may still make a call.
 
 ### 6.5 How an 8-count ends
 
@@ -212,7 +227,7 @@ end-of-song recap show you.
 | ------------- | ---------------------------------------------------------------------------------- | --------- | ---------------------------------------------- |
 | **Perfect**   | a call stood over you and you answered it with a Move                              | +1 link   | —                                              |
 | **Clean**     | you danced a Move and no call stood over you                                       | unchanged | —                                              |
-| **Awkward**   | you danced no Move — the basic, or a hold alone — or you dropped the call over you | breaks    | −1 if you dropped a call                       |
+| **Awkward**   | you danced no Move — the basic, or a hold alone — or you dropped the call over you | breaks    | −1, or −2 if you dropped a call                |
 | **Recovered** | you covered the call over you with a Recovery card                                 | breaks    | —                                              |
 | **Break**     | you stumbled                                                                       | breaks    | −2 (−1 with Return to Basic, 0 with Reconnect) |
 
@@ -261,15 +276,16 @@ You may make a call only if:
 
 | Call                  | Your partner's next 8-count must dance a Move, and…       | Style |
 | --------------------- | --------------------------------------------------------- | ----- |
-| **Stay with me**      | nothing more — any Move answers                           | 0     |
-| **Open it up**        | dance it from Open or Half-Open                           | 1     |
-| **Echo me**           | dance one of the Moves **you** danced earlier this phrase | 2     |
-| **Change the room**   | change the position during the 8-count                    | 3     |
+| **Stay with me**      | nothing more — any Move answers                           | 1     |
+| **Open it up**        | dance it from Open or Half-Open                           | 2     |
+| **Echo me**           | dance one of the Moves **you** danced earlier this phrase | 5     |
+| **Change the room**   | change the position during the 8-count                    | 4     |
 | **Stay close**        | dance it from Closed or Half-Closed                       | 4     |
-| **Style it**          | include a Flourish                                        | 4     |
-| **Show me something** | dance a Move worth 3 Style or more                        | 8     |
+| **Style it**          | include a Flourish                                        | 5     |
+| **Show me something** | dance a Move worth 3 Style or more                        | 4     |
 
-Every call needs a Move: the basic never answers a call.
+Every call needs a Move: the basic never answers a call. **Show me something** looks at the
+Move's own printed Style, without a Flourish or what Half-Closed adds.
 
 **In the pocket.** Each song card prints one ★ **favoured call**. Make that call on
 that 8-count and have it answered, and the couple scores **+1 Style** on top — you
@@ -281,17 +297,17 @@ afinque bonus (7.2). Answering costs you nothing — your own 8-count still take
 song card or makes a call, as you choose.
 
 **Dropping.** If your dance step ends with the ask unmet, the call **drops**: the
-couple loses **1 Connection**, afinque breaks, and the phrase is no longer clean. A
+couple loses **2 Connection**, afinque breaks, and the phrase is no longer clean. A
 stumble drops the call too, at no cost beyond the stumble's own.
 
 **In what order.** Your 8-count takes its own song card first, and the call standing over
 you is settled after it — so a Connection your song card just paid is there to meet a
-dropped call, and an 8-count that pays for its own drop does not end the dance.
+dropped call. At 2 Connection, a card that pays 1 is what keeps you dancing.
 
 **Covering.** At any point in your dance step you may **cover** the call standing over
 you by discarding a **Recovery card** from your hand. The call is cleared: no
 Connection lost, the phrase stays clean, afinque breaks to zero, and your dance step
-goes on normally. A Recovery card's printed Connection cost applies to stumbles only —
+goes on normally — even if you then dance no Move. A Recovery card's printed Connection cost applies to stumbles only —
 covering a call spends the card and nothing else.
 
 > **Example.** The couple is in Open on 8-count 3 — _Catch the horns_, "+1 Style if
@@ -299,9 +315,9 @@ covering a call spends the card and nothing else.
 > Flourish, so she gives up no bonus when she
 > calls **Change the room**, 8-count 3's favoured call (★). On 8-count 4 Beto dances
 > **Cross Body Lead — Open** for 2 Style and transitions to **Closed Position**: the
-> position changed, so the call is answered — 3 Style for the call and 1 for calling
+> position changed, so the call is answered — 4 Style for the call and 1 for calling
 > in the pocket. Beto makes no call of his own, so he also takes 8-count 4's bonus,
-> "+1 Style if your Move is worth 2+ Style". Eight Style across the two 8-counts, and
+> "+1 Style if your Move is worth 2+ Style". Nine Style across the two 8-counts, and
 > afinque is at one link.
 
 ### 7.2 Afinque
@@ -319,10 +335,10 @@ at every phrase ending. Claiming a song bonus leaves the chain intact if you dan
 a Move and answered any call you received.
 
 > **Example** (the same game, afinque at one link). On 8-count 5 Ana dances and calls
-> **Open it up**. Beto answers it from Open on 8-count 6: 1 Style for the call, and
+> **Open it up**. Beto answers it from Open on 8-count 6: 2 Style for the call, and
 > afinque goes to two links, which pays nothing yet. He ends his dance step by calling
 > **Echo me**, 8-count 6's favoured call (★). On 8-count 7 Ana dances **Cross Body
-> Lead — Open** — the Move Beto danced on 8-count 4 — and answers: 2 Style for the
+> Lead — Open** — the Move Beto danced on 8-count 4 — and answers: 5 Style for the
 > call, 1 in the pocket, and +1 for the third link. Ana may call again on 8-count 7 —
 > a call made there stands over 8-count 8, the last of the cuerpo, and a fourth answer
 > would pay +1 — but no call may be made on 8-count 8 itself, and the phrase ending
@@ -335,7 +351,7 @@ When each phrase ends, score together:
 | Bonus        | Condition                                                                            | Reward                                 |
 | ------------ | ------------------------------------------------------------------------------------ | -------------------------------------- |
 | Clean phrase | Neither player stumbled and no call was dropped this phrase (a covered call is fine) | +3 Style                               |
-| Variety      | Moves were danced from 2+ different positions this phrase                            | +1 Style per position beyond the first |
+| Variety      | Moves were danced from 2+ different positions this phrase                            | +2 Style per position beyond the first |
 | Shared flair | Both players played at least one Flourish this phrase                                | +2 Style                               |
 | Pose finish  | A Pose card was played in the phrase's final 8-count                                 | +4 Style                               |
 
@@ -354,12 +370,15 @@ turn.
 | Advanced (private lesson)     | $3   | Any face-up Advanced card _(montuno only)_  | the top of your draw pile |
 
 **Hand Twist** is a Beginner Flourish, always available for $1, and one copy is in
-your starter deck. It adds 1 Style to your Move danced from Open or Half-Open. It is
+each starter deck. It adds 1 Style to your Move danced from Open or Half-Open. It is
 not in the Intermediate lessons deck.
 
 **Ponche** is a Beginner Flourish too, for $1 from any position. It scores no Style of
 its own: it is a **Pose**, the sharp shared accent that stops the music, and it is
 what the pose finish bonus (7.3) is for.
+
+**Dip** is the other Pose, and the showy one: an Intermediate Flourish worth 4 Style on a
+Move danced from any position.
 
 Refill the Intermediate market to 3 (and the Advanced display to 2) whenever a card is
 bought.
@@ -389,7 +408,7 @@ for outright — and it says what you want, never what you hold.
 ## 10. End of the Dance
 
 The dance ends immediately in a **loss** if Connection reaches 0 at any moment —
-whether from a stumble or a dropped call. The phrase in progress is not scored, and a
+whether from a stumble, a dropped call, or one quiet 8-count too many. The phrase in progress is not scored, and a
 lost dance takes no rating.
 
 Otherwise, when the 16th 8-count has been danced, the song ends. Your final score is:
@@ -400,19 +419,19 @@ Look up your performance:
 
 | Score | Rating                                            |
 | ----- | ------------------------------------------------- |
-| 0–35  | First Timers — you survived, and that's salsa too |
-| 36–49 | Social Dancers                                    |
-| 50–59 | Regulars of the Social                            |
-| 60–69 | Crowd Favorites                                   |
-| 70–81 | Festival Performers                               |
-| 82+   | Soneros of the Floor                              |
+| 0–37  | First Timers — you survived, and that's salsa too |
+| 38–53 | Social Dancers                                    |
+| 54–63 | Regulars of the Social                            |
+| 64–74 | Crowd Favorites                                   |
+| 75–86 | Festival Performers                               |
+| 87+   | Soneros of the Floor                              |
 
 ## 11. Variant: No Lessons
 
 To play a shorter, purer hand-management game, skip the lessons module entirely: no
 money, no markets, no learning from your partner (skip turn step 3).
 
-Instead of the 8-card starter decks, the Lead plays the **Lead full deck** and the
+Instead of the 9-card starter decks, the Lead plays the **Lead full deck** and the
 Follow plays the **Follow full deck** — 16-card decks defined in `docs/cards/`, each
 oriented toward its role and salted with intermediate moves and a recovery card.
 Everything else is unchanged.
@@ -431,15 +450,16 @@ Everything else is unchanged.
 **Dance rules:** move must match current position · a Position right after your move
 is a transition · a Position before anything else takes or adjusts the hold (and gives
 up the song bonus) · empty floor must be opened with Position + matching Move ·
-flourish only on your own move, same turn.
+flourish only on your own move, same turn · a Move danced from Half-Closed earns +4 Style ·
+no Move = −1 Connection.
 
 **The call:** one of the seven · not on 8-counts 8 or 16 · needs a position on the
-floor · answered = its Style, +1 in the pocket (★), + afinque · dropped = −1
+floor · answered = its Style, +1 in the pocket (★), + afinque · dropped = −2
 Connection, charged after your own song card pays · cover it by discarding a Recovery
 card.
 
-**The seven:** Stay with me 0 · Open it up 1 · Echo me 2 · Change the room 3 · Stay
-close 4 · Style it 4 · Show me something 8.
+**The seven:** Stay with me 1 · Open it up 2 · Echo me 5 · Change the room 4 · Stay
+close 4 · Style it 5 · Show me something 4.
 
 **Afinque** (links 1–5): +0 · +0 · +1 · +1 · +2 extra Style on the answer. Breaks on a
 drop, a cover, a stumble, or an 8-count with no Move; resets each phrase.
@@ -450,7 +470,10 @@ drop, a cover, a stumble, or an 8-count with no Move; resets each phrase.
 Reconnect) · turns neither face of the song card.
 
 **Phrase end (after 8-counts 8 and 16):** clean phrase +3 (no stumble, no dropped
-call) · variety +1/position after the first · both flourished +2 · pose finish +4.
+call) · variety +2/position after the first · both flourished +2 · pose finish +4.
 Clear the table; afinque resets.
+
+**Levels:** Class Night starts at 4, a quiet 8-count is free, a drop costs 1 · Social is the
+game as printed · Showcase: a quiet 8-count costs 2.
 
 **Lose:** Connection 0. **Score:** Style + Connection.

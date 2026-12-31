@@ -1,3 +1,4 @@
+import { content } from "@clave/content";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 async function finishTurn(page: Page) {
@@ -158,7 +159,10 @@ test("keeps two authoritative screens synchronized through reload and song end",
     await expect(screen.locator('[data-slot="move"] .empty-slot')).toBeVisible();
   }
 
-  for (let count = 1; count <= 16; count += 1) {
+  // On the basic alone the couple runs out of Connection, which ends the dance on both screens.
+  const { initialConnection, awkwardConnectionCost } = content.rules;
+  const lastCount = Math.ceil(initialConnection / awkwardConnectionCost!);
+  for (let count = 1; count <= lastCount; count += 1) {
     const active = count % 2 === 1 ? lead : follow;
     const partner = count % 2 === 1 ? follow : lead;
     if (count === 1) {
@@ -166,7 +170,9 @@ test("keeps two authoritative screens synchronized through reload and song end",
       await expect(follow).not.toHaveTitle(/Your turn/);
       await expect(follow.getByRole("status").filter({ hasText: "Lead’s 8-count" })).toHaveCount(1);
     }
-    await finishTurn(active);
+    await active.getByRole("button", { name: "Dance the basic" }).click();
+    if (count === lastCount) break;
+    await active.getByRole("button", { name: "Finish turn · discard hand" }).click();
     if (count === 1) {
       await expect(follow).toHaveTitle(/^Your turn · Clave/);
       await expect(lead).not.toHaveTitle(/Your turn/);
@@ -174,7 +180,7 @@ test("keeps two authoritative screens synchronized through reload and song end",
         follow.getByRole("status").filter({ hasText: /^Your 8-count: Open invitation/ }),
       ).toHaveCount(1);
     }
-    if (count === 4) {
+    if (count === 2) {
       await partner.reload();
       await expect(active.locator(".connection-status")).toHaveAttribute("data-partner", "away");
       await expect(active.getByText("The dance resumes when they reconnect.")).toBeVisible();

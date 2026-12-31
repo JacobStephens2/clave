@@ -274,11 +274,12 @@ test("stops promising the clean bonus once this phrase has already dropped a cal
       !view.turn.ifEndedNow.lost &&
       // The sheet is the other exit this test reads the price from, so it has to open.
       view.legalActions.some((action) => action.type === "END_DANCE" && action.callId !== null),
-    { ignoresCalls: true },
+    // Class Night, where two drops in one phrase leave the couple still dancing.
+    { ignoresCalls: true, level: "lvl_001" },
   );
   const view = await resumeSeeded(page, again);
 
-  const price = `Unanswered: −${calls.missConnectionCost} Connection`;
+  const price = `Unanswered: −${view.rules.call!.missConnectionCost} Connection`;
   await expect(callBanner(page).locator(".call-price")).toHaveText(price);
   await page.getByRole("button", { name: "Make a call" }).click();
   await expect(page.locator(".call-sheet-price")).toHaveText(price);
@@ -301,7 +302,8 @@ test("ends the song on a pose and cues the cierre over the end screen", async ({
       view.phrase.count === view.rules.phraseLength &&
       view.self.hand.some((entry) => entry.card.type === "flourish" && entry.card.pose) &&
       view.legalActions.some((action) => action.type === "PLAY_FLOURISH"),
-    { savesPose: true },
+    // Class Night, whose couple keeps enough Connection to reach the last 8-count.
+    { savesPose: true, level: "lvl_001" },
   );
   await keepCompletionLocal(page);
   const view = await resumeSeeded(page, finale);
@@ -309,7 +311,10 @@ test("ends the song on a pose and cues the cierre over the end screen", async ({
 
   await playCard(
     page,
-    page.locator(".hand-scroll .dance-card.flourish.playable").filter({ hasText: pose.card.name }),
+    page
+      .locator(".hand-scroll .dance-card.flourish.playable")
+      .filter({ hasText: pose.card.name })
+      .first(),
     "Flourish",
   );
   await endDance(page).click();
@@ -336,7 +341,7 @@ test("loses the dance on the call that dropped, and says so on the end screen", 
   const view = await resumeSeeded(page, fatal);
 
   await expect(endDance(page)).toHaveText(
-    `Dance the basic · −${calls.missConnectionCost} Connection · drops the call · ends the dance`,
+    `Dance the basic · −${-view.turn.ifEndedNow!.connection} Connection · drops the call · ends the dance`,
   );
   await endDance(page).click();
 
@@ -401,7 +406,10 @@ test("adjusts the hold before the Move and gives up the song bonus", async ({ pa
   await expect(page.locator(".step-heading strong")).toHaveText(
     "Adjust the hold—or dance the basic",
   );
-  await expect(endDance(page)).toHaveText(/^Dance the basic · \+\d/);
+  // The song card pays while no Move is danced, so the button says what each side is worth.
+  await expect(endDance(page)).toHaveText(
+    new RegExp(`^Dance the basic.*No Move: −\\d Connection\\. The song gives \\+\\d\\.`),
+  );
   const adjust = page
     .locator(".hand-scroll .dance-card.position.playable")
     .filter({ hasNotText: floorPosition })
@@ -414,8 +422,11 @@ test("adjusts the hold before the Move and gives up the song bonus", async ({ pa
   await expect(detail).toBeHidden();
 
   await expect(page.locator('[data-slot="position"]')).toContainText(adjustName);
-  // The song card was paying before the hold; now it pays nothing, and the button says so.
-  await expect(endDance(page)).toHaveText("Finish the 8-count");
+  // The song card was paying before the hold; now it pays nothing, and the button says what an
+  // 8-count with no Move costs on its own.
+  await expect(endDance(page)).toHaveText(
+    `Finish the 8-count · −${view.rules.awkwardConnectionCost} Connection`,
+  );
   await expect(page.locator(".song-card .song-landed")).toHaveCount(0);
 
   // Dancing on from the new position does not buy the moment back: the hold spent it.

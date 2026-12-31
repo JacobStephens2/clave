@@ -8,6 +8,7 @@ import {
 } from "@clave/engine";
 import { NO_INTENT, readDanceStep } from "../turn-intent.js";
 import { RUNGS } from "../rungs.js";
+import { useAppStore } from "../store.js";
 import { MusicButton, usePracticeMusic } from "./MusicPlayer.js";
 import { SoundEffectsButton, useSoundEffects, type SoundEffect } from "./SoundEffects.js";
 import { RulesButton } from "./RulesDialog.js";
@@ -21,14 +22,20 @@ function advance(game: ResumeEnvelope, action: GameAction) {
   return result.envelope;
 }
 
-function deal() {
-  const game = createEnvelope({ seed: "97".padStart(64, "0"), gameId: "first-dance" });
+function deal(level: string | undefined) {
+  const game = createEnvelope({
+    seed: "49".padStart(64, "0"),
+    gameId: "first-dance",
+    ...(level ? { level } : {}),
+  });
   const lead = advance(game, { type: "CONFIRM_HAND", role: "lead" });
   return advance(lead, { type: "CONFIRM_HAND", role: "follow" });
 }
 
 export function FirstDance({ onExit }: { onExit: () => void }) {
-  const [game, setGame] = useState(deal);
+  // The rehearsal costs what the level chosen at home will, as its rulebook says.
+  const level = useAppStore((state) => state.nextLevel);
+  const [game, setGame] = useState(() => deal(level));
   const [following, setFollowing] = useState(false);
   const [intent, setIntent] = useState(NO_INTENT);
   const [hint, setHint] = useState("");
@@ -265,7 +272,7 @@ export function FirstDance({ onExit }: { onExit: () => void }) {
           type="button"
           onClick={() => {
             if (finished) setPrevious(summary);
-            setGame(deal());
+            setGame(deal(level));
             setFollowing(false);
             setIntent(NO_INTENT);
             setHint("");

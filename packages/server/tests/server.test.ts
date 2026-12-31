@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { canonicalStringify, sha256Hex } from "@clave/content";
 import {
   ENGINE_VERSION,
+  createEnvelope,
   type GameAction,
   type GameState,
   type ResumeEnvelope,
@@ -20,10 +21,27 @@ function gameEvents(database: RoomDatabase, code: string) {
     .all(code);
 }
 
-// A room whose two seats played basic turns until the song ended.
-function finishedRoom(rooms: RoomManager): Record<"lead" | "follow", SeatCredentials> {
-  const lead = rooms.create("lead", true);
-  const seats = { lead, follow: rooms.join(lead.code, "follow") };
+// A Class Night room whose two seats played basic turns until the song ended: the level where an
+// 8-count with no Move is free, so every deal finishes.
+function finishedRoom(
+  rooms: RoomManager,
+  database: RoomDatabase,
+): Record<"lead" | "follow", SeatCredentials> {
+  const code = "CLASS";
+  const timestamp = new Date().toISOString();
+  database.createRoom({
+    code,
+    envelope: createEnvelope({ seed: "0".repeat(64), gameId: code, level: "lvl_001" }),
+    leadToken: "lead-seat-token",
+    followToken: null,
+    createdAt: timestamp,
+    lastActiveAt: timestamp,
+    started: false,
+    terminalEvent: null,
+    test: true,
+  });
+  const lead: SeatCredentials = { code, role: "lead", seatToken: "lead-seat-token" };
+  const seats = { lead, follow: rooms.join(code, "follow") };
   let view = rooms.snapshot(lead.code, "lead", lead.seatToken);
   while (view.status === "setup" || view.status === "playing") {
     const role = view.status === "setup" ? view.setupRole : view.activeRole;
@@ -308,7 +326,7 @@ describe("authoritative room persistence", () => {
 
     it("expires cached terminal Rooms and hot-seat beacons while retaining a Room at the cutoff", () => {
       vi.setSystemTime(new Date("2026-09-30T23:59:59.999Z"));
-      const { lead: finished } = finishedRoom(rooms);
+      const { lead: finished } = finishedRoom(rooms, database);
       const beaconCode = "hotseat:expired";
       database.recordHotseatEvent(beaconCode, "completed", new Date().toISOString());
       expect(gameEvents(database, finished.code)).toHaveLength(2);
@@ -348,7 +366,7 @@ describe("authoritative room persistence", () => {
 
     it("preserves a completed Room's outcome, events, and Snapshot within retention", () => {
       vi.setSystemTime(new Date("2026-10-26T00:00:00.000Z"));
-      const { lead } = finishedRoom(rooms);
+      const { lead } = finishedRoom(rooms, database);
       const stored = database.getRoom(lead.code);
       const events = gameEvents(database, lead.code);
       const snapshot = rooms.snapshot(lead.code, "lead", lead.seatToken);
@@ -435,7 +453,7 @@ describe("authoritative room persistence", () => {
 
   it("shows a finished room stored by an older release after a restart", () => {
     const database = new RoomDatabase(":memory:");
-    const { lead } = finishedRoom(new RoomManager(database));
+    const { lead } = finishedRoom(new RoomManager(database), database);
     rewriteStoredEnvelope(database, lead.code, (envelope) => {
       storedByEngineThree(envelope);
       // Engine 4 added the dance history.
@@ -632,7 +650,7 @@ describe("authoritative room persistence", () => {
 
   it("keeps the terminal event of a room that ended before it turned out unresumable", () => {
     const database = new RoomDatabase(":memory:");
-    const { lead } = finishedRoom(new RoomManager(database));
+    const { lead } = finishedRoom(new RoomManager(database), database);
     rewriteStoredEnvelope(database, lead.code, tamperedContent);
     const restarted = new RoomManager(database);
     expect(restarted.snapshot(lead.code, "lead", lead.seatToken).status).toBe("unresumable");

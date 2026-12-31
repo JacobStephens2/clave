@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { bestScore, rememberScore } from "../best-score.js";
+import { bestScore, rememberScore, type ScorePartner } from "../best-score.js";
+import type { CocoNotes } from "../coco-notes.js";
 import type { PlayerSnapshot } from "@clave/engine";
 import { readSongRecap, type CallTally, type RungTally } from "../recap.js";
+import { SongNotes } from "./CocoNotes.js";
 import { comboSummary } from "./PhraseHistory.js";
 
 /** The illustrations are painted portrait; the attributes keep the panel from jumping. */
@@ -39,18 +41,18 @@ function callChips(calls: CallTally) {
 function ScoreRecord({
   score,
   contentHash,
-  solo,
+  partner,
 }: {
   score: number;
   contentHash: string;
-  solo: boolean;
+  partner: ScorePartner;
 }) {
-  const [previous] = useState(() => bestScore(contentHash, solo));
+  const [previous] = useState(() => bestScore(contentHash, partner));
   useEffect(() => {
-    rememberScore(contentHash, score, solo);
-  }, [contentHash, score, solo]);
+    rememberScore(contentHash, score, partner);
+  }, [contentHash, score, partner]);
   if (previous === null) return null;
-  const where = solo ? "with Coco" : "on this device";
+  const where = partner ? "with Coco" : "on this device";
   return (
     <p className="score-record">
       {score > previous
@@ -63,7 +65,16 @@ function ScoreRecord({
 }
 
 /** The end of the song: what the couple danced, what it paid, and a painting of the moment. */
-export function SongRecap({ view, solo }: { view: PlayerSnapshot; solo: boolean }) {
+export function SongRecap({
+  view,
+  partner,
+  notes,
+}: {
+  view: PlayerSnapshot;
+  partner: ScorePartner;
+  /** What Coco noted of a solo dance; null for a dance with another person. */
+  notes: CocoNotes | null;
+}) {
   const recap = readSongRecap(view);
   if (!recap) return null;
   const [cuerpo, montuno] = recap.phrases;
@@ -112,7 +123,7 @@ export function SongRecap({ view, solo }: { view: PlayerSnapshot; solo: boolean 
               <ScoreRecord
                 key={view.gameId}
                 contentHash={view.contentHash}
-                solo={solo}
+                partner={partner}
                 score={view.finalScore}
               />
             )}
@@ -194,6 +205,8 @@ export function SongRecap({ view, solo }: { view: PlayerSnapshot; solo: boolean 
           )}
         </div>
       </div>
+
+      {notes && <SongNotes view={view} notes={notes} />}
 
       {recap.highlight && (
         <p className="song-recap-highlight">

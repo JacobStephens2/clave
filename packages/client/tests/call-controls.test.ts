@@ -106,7 +106,7 @@ describe("the call sheet", () => {
     expect(element.textContent).toContain(warning);
     expect(element.textContent).not.toContain("Your partner answers it on the next 8-count.");
     expect(element.textContent).toContain("A call gives up the song’s +1 Connection.");
-    expect(element.textContent).toContain("Unanswered: −1 Connection");
+    expect(element.textContent).toContain("Unanswered: −2 Connection");
     const buttons = [...element.querySelectorAll<HTMLButtonElement>("button[aria-label]")];
     expect(buttons).toHaveLength(view.calls.length);
     for (const [index, button] of buttons.entries()) {
@@ -145,7 +145,7 @@ describe("the call sheet", () => {
     );
     expect(favoured?.textContent).toContain("Stay with me");
     expect(favoured?.textContent).toContain("★");
-    expect(favoured?.textContent).toContain("No Style");
+    expect(favoured?.textContent).toContain("1 Style");
     expect(favoured?.textContent).toContain("+1 in the pocket");
     expect(favoured?.textContent).toContain("+1 afinque");
     expect(favoured?.getAttribute("aria-label")).toContain(
@@ -167,16 +167,29 @@ describe("the call sheet", () => {
     );
     expect(element.querySelector(".call-sheet-price")?.textContent).toBe(step.call?.price);
     expect(element.querySelector(".call-sheet-price")?.textContent).toBe(
-      "Unanswered: −1 Connection, and the phrase loses its clean +3",
+      "Unanswered: −2 Connection, and the phrase loses its clean +3",
     );
   });
 
-  it("prints no price in the sheet when no call stands over the player holding it", async () => {
-    const picker = readDanceStep(danceView(), NO_INTENT).telling!.picker!;
-    const element = await render(
-      createElement(CallSheet, { picker, onChoose: () => undefined, onClose: () => undefined }),
+  it("prices calling without a Move, and prints nothing once a Move is danced", async () => {
+    const state = danceState();
+    const price = async (view: PlayerSnapshot) => {
+      const picker = readDanceStep(view, NO_INTENT).telling!.picker!;
+      const element = await render(
+        createElement(CallSheet, { picker, onChoose: () => undefined, onClose: () => undefined }),
+      );
+      return element.querySelector(".call-sheet-price")?.textContent ?? null;
+    };
+    expect(await price(snapshotFor(state, "lead", content))).toBe(
+      `No Move this 8-count: −${content.rules.awkwardConnectionCost} Connection.`,
     );
-    expect(element.querySelector(".call-sheet-price")).toBeNull();
+    const danced = applyOk(state, {
+      type: "PLAY_MOVE",
+      role: "lead",
+      moveInstanceId: "lead-hand-mov_002",
+    });
+    await act(async () => root?.unmount());
+    expect(await price(snapshotFor(danced, "lead", content))).toBeNull();
   });
 
   it("dispatches the END_DANCE the snapshot made legal for the chosen call", async () => {
@@ -310,7 +323,7 @@ describe("the standing-call banner", () => {
     expect(banner.querySelector(".call-reward")?.textContent).toBe("4 Style · ★ +1 in the pocket");
     // What letting it go costs, printed beside what answering it pays.
     expect(banner.querySelector(".call-price")?.textContent).toBe(
-      "Unanswered: −1 Connection, and the phrase loses its clean +3",
+      "Unanswered: −2 Connection, and the phrase loses its clean +3",
     );
   });
 

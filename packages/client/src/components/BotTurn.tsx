@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import type { PlayerSnapshot } from "@clave/engine";
+import { cocoAskLine, type CocoAsk } from "../coco-notes.js";
 import { useAppStore } from "../store.js";
+import { useLatestAskLine } from "./CocoNotes.js";
 import { useRules } from "./RulesDialog.js";
 
 export function BotMark() {
@@ -13,8 +15,17 @@ export function BotMark() {
   );
 }
 
+/** Coco's 8-count with no Move in it, and what that cost the couple under this game's rules. */
+function quietLine(view: PlayerSnapshot, last: PlayerSnapshot["danceHistory"][number]): string {
+  if (last.rung === "break") return "I stumbled. Fresh floor, your turn!";
+  if (last.callOutcome === "covered") return "I covered your call. Your turn next!";
+  const did = last.hold ? "I only took the hold" : "I danced the basic";
+  const cost = view.rules.awkwardConnectionCost;
+  return cost ? `${did}. No Move, so −${cost} Connection.` : `${did}. Your turn next!`;
+}
+
 // Everything Coco says is public, even while the bot is still playing.
-function narration(view: PlayerSnapshot) {
+export function narration(view: PlayerSnapshot, ask: CocoAsk | null = null) {
   if (view.status === "setup") return "Checking my opening hand…";
   if (view.phase === "lesson") {
     const last = view.danceHistory.at(-1);
@@ -22,11 +33,15 @@ function narration(view: PlayerSnapshot) {
     if (lesson?.kind === "lesson") return lesson.message;
     if (view.songIndex + 1 === view.rules.songLength)
       return "That’s our last beat. Let’s see our score!";
-    if (last?.callMade) return `Your turn next. I call “${last.callMade.name}”!`;
-    if (last?.callOutcome === "dropped") return "I missed that call. Let’s rebuild Connection.";
+    if (last?.callMade) {
+      const call = `I call “${last.callMade.name}”!`;
+      return ask ? `${call} ${cocoAskLine(ask)}` : `Your turn next. ${call}`;
+    }
+    if (last?.callOutcome === "dropped" && last.rung !== "break")
+      return "I missed that call. Let’s rebuild Connection.";
     if (last?.callOutcome === "answered") return `We did it! +${last.styleGained} Style together.`;
     if (last?.move) return `+${last.styleGained} Style. You’re up next!`;
-    return "I danced the basic. Your turn next!";
+    return last ? quietLine(view, last) : "Your turn next!";
   }
   if (view.call?.met) return "Got your call!";
   if (view.turn.callCovered) return "I covered your call with a Recovery.";
@@ -41,6 +56,8 @@ function narration(view: PlayerSnapshot) {
 export function BotTurn({ view, paused }: { view: PlayerSnapshot; paused: boolean }) {
   const advance = useAppStore((s) => s.advanceBot);
   const { rulesOpen } = useRules();
+  const note = useLatestAskLine(view, 1);
+  const ask = useAppStore((s) => (s.notesOn ? s.notes.coco : null));
   useEffect(() => {
     if (paused || rulesOpen) return;
     const delay = view.status === "setup" ? 480 : view.phase === "lesson" ? 920 : 680;
@@ -53,11 +70,18 @@ export function BotTurn({ view, paused }: { view: PlayerSnapshot; paused: boolea
       <BotMark />
       <div>
         <small>Coco · Bot {view.partner.role === "lead" ? "Lead" : "Follow"}</small>
-        <strong role="status">{narration(view)}</strong>
+        <strong role="status">
+          {narration(view, ask?.songIndex === view.songIndex ? ask : null)}
+        </strong>
       </div>
       <button type="button" className="button outline" onClick={() => advance(view, true)}>
         Skip ahead
       </button>
+      {note && (
+        <p className="coco-note" role="status">
+          {note}
+        </p>
+      )}
     </section>
   );
 }

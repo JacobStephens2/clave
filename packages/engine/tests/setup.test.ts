@@ -18,14 +18,18 @@ describe("setup · rulebook §4", () => {
     expect(left.activeRole).toBe("lead");
     expect(left.players.lead.hand).toHaveLength(content.rules.handSize);
     expect(left.players.follow.hand).toHaveLength(content.rules.handSize);
-    expect(left.players.lead.hand.length + left.players.lead.drawPile.length).toBe(8);
+    expect(left.players.lead.hand.length + left.players.lead.drawPile.length).toBe(9);
     expect(
       left.players.lead.hand.length +
         left.players.lead.drawPile.length +
         Number(left.table.position?.owner === "lead"),
-    ).toBe(8);
+    ).toBe(9);
     expect(left.table.position).toBeNull();
-    expect(left.shared).toEqual({ connection: 4, style: 0, afinque: 0 });
+    expect(left.shared).toEqual({
+      connection: content.rules.initialConnection,
+      style: 0,
+      afinque: 0,
+    });
     expect(left.market.intermediateDisplay).toHaveLength(3);
     expect(left.market.advancedDisplay).toHaveLength(0);
     expect(left.songIndex).toBe(-1);

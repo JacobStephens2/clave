@@ -11,12 +11,15 @@ import type { DanceCard as DanceCardDefinition } from "@clave/content";
 import type { CardView, GameAction, PlayerSnapshot, Role } from "@clave/engine";
 import { rungLabel } from "../rungs.js";
 import { eventsBetween, type SnapshotEvent } from "../snapshot-events.js";
+import type { ScorePartner } from "../best-score.js";
+import type { CocoNotes } from "../coco-notes.js";
 import { BotTurn } from "./BotTurn.js";
 import { useAppStore, type GameMode, type PartnerPresence } from "../store.js";
 import {
   NO_INTENT,
   callHandoff,
   callMadeNote,
+  positionStyle,
   readDanceStep,
   type CallStanding,
   type DanceTelling,
@@ -27,6 +30,7 @@ import { AnswerHint, DealGuide, Landing, PhraseGoals } from "./TableGuide.js";
 import { AfinqueMeter } from "./AfinqueMeter.js";
 import { CallBanner } from "./CallBanner.js";
 import { CallPickerTrigger, CallSheet } from "./CallPicker.js";
+import { LatestNotes, NotesButton } from "./CocoNotes.js";
 import { DanceCard } from "./DanceCard.js";
 import { DancerDemo } from "./DancerDemo.js";
 import { MusicButton } from "./MusicPlayer.js";
@@ -645,6 +649,7 @@ function TurnActions({
   returnStagedPosition,
   invite,
   partnerAway,
+  solo,
 }: {
   view: PlayerSnapshot;
   dispatch: (action: GameAction) => void;
@@ -659,6 +664,8 @@ function TurnActions({
   invite: string | null;
   /** The online partner's device has dropped away. */
   partnerAway: boolean;
+  /** Whether Coco is the partner, with notes to keep on the table. */
+  solo: boolean;
 }) {
   const actions = view.legalActions;
   const byType = <T extends GameAction["type"]>(type: T) =>
@@ -731,7 +738,7 @@ function TurnActions({
       ? null
       : (telling.openingGuide ??
         (match?.type === "move"
-          ? `Try ${match.name} from ${view.table.position?.card.name} for +${match.style} Style.`
+          ? `Try ${match.name} from ${view.table.position?.card.name} for +${match.style + positionStyle(view.table.position?.card)} Style.`
           : telling.instruction));
     const hold = controls.kind === "return" ? controls.hold : null;
     const bonusNote =
@@ -747,7 +754,10 @@ function TurnActions({
             <small>{roleName(view.viewerRole)} · Dance</small>
             <strong>{telling.heading}</strong>
             {advice && <span className="dance-step-note">{advice}</span>}
-            <AnswerHint view={view} key={view.songIndex} />
+            <div className="step-hints" key={view.songIndex}>
+              <AnswerHint view={view} />
+              {solo && <LatestNotes view={view} />}
+            </div>
             {telling.note && canDance && !view.answerHint && (
               <span className="step-note">{telling.note}</span>
             )}
@@ -788,11 +798,15 @@ function TurnActions({
                           {bonusNote}
                         </small>
                       )}
-                      {view.turn.cardsPlayed === 0 && !call && (
-                        <small aria-hidden="true" className="skip-label">
-                          Skip playing cards
-                        </small>
-                      )}
+                      {view.turn.cardsPlayed === 0 &&
+                        !call &&
+                        (telling.quietNote ? (
+                          <small className="skip-label">{telling.quietNote}</small>
+                        ) : (
+                          <small aria-hidden="true" className="skip-label">
+                            Skip playing cards
+                          </small>
+                        ))}
                     </button>
                     {telling.picker && (view.table.position || !canDance) && (
                       <CallPickerTrigger
@@ -1534,6 +1548,8 @@ function RatingLadder({ view }: { view: PlayerSnapshot }) {
 function Terminal({
   view,
   mode,
+  partner,
+  notes,
   inert,
   onInspect,
   onDanceAgain,
@@ -1542,6 +1558,8 @@ function Terminal({
 }: {
   view: PlayerSnapshot;
   mode: GameMode | null;
+  partner: ScorePartner;
+  notes: CocoNotes | null;
   inert: boolean;
   onInspect: (card: InspectableCard) => void;
   onDanceAgain: () => void;
@@ -1563,7 +1581,7 @@ function Terminal({
             </p>
           </>
         ) : (
-          <SongRecap view={view} solo={mode === "solo"} />
+          <SongRecap view={view} partner={partner} notes={notes} />
         )}
         {won && <RatingLadder view={view} />}
         {view.danceHistory.length > 0 && (
@@ -1609,6 +1627,8 @@ export function GameScreen() {
     newHotseat,
     newSolo,
     createOnline,
+    skill,
+    notes,
   } = useAppStore();
   const { play: playSoundEffect } = useSoundEffects();
   const [inspection, setInspection] = useState<CardInspection | null>(null);
@@ -2075,22 +2095,28 @@ export function GameScreen() {
     dancerDemoOpen ||
     callSheetUp;
 
+  const solo = mode === "solo";
+  // The next dance keeps this one's level, and the Coco it was danced with.
+  const level = view.rules.level?.id;
+
   return (
     <>
       {terminal ? (
         <Terminal
           view={view}
           mode={mode}
+          partner={solo ? skill : null}
+          notes={solo ? notes : null}
           inert={Boolean(inspection)}
           onInspect={inspectCard}
           onDanceAgain={() =>
             mode === "online"
-              ? void createOnline(view.viewerRole)
-              : mode === "solo"
-                ? newSolo(view.viewerRole)
-                : newHotseat()
+              ? void createOnline(view.viewerRole, level)
+              : solo
+                ? newSolo(view.viewerRole, { level, skill })
+                : newHotseat(level)
           }
-          onSwap={() => newSolo(view.partner.role)}
+          onSwap={() => newSolo(view.partner.role, { level, skill })}
           leave={leaveGame}
         />
       ) : (
@@ -2149,6 +2175,7 @@ export function GameScreen() {
                   : `Pass & play · ${roleName(view.viewerRole)}`}
               </span>
             )}
+            {solo && <NotesButton />}
             <RulesButton compact />
             <span
               className={`connection-status ${status.state}`}
@@ -2216,6 +2243,7 @@ export function GameScreen() {
                       : null
                   }
                   partnerAway={mode === "online" && partnerPresence === "away"}
+                  solo={solo}
                 />
               )}
               <Hand
@@ -2268,7 +2296,7 @@ export function GameScreen() {
                     : null
                 }
               />
-              <PhraseGoals key={view.gameId} view={view} solo={mode === "solo"} />
+              <PhraseGoals key={view.gameId} view={view} partner={solo ? skill : null} />
               <PhraseHistory view={view} onInspect={inspectCard} />
               <GameLog view={view} />
             </aside>

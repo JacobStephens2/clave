@@ -1,6 +1,6 @@
 import { moveMatches, type PlayerSnapshot } from "@clave/engine";
 import { useState } from "react";
-import { bestScore } from "../best-score.js";
+import { bestScore, type ScorePartner } from "../best-score.js";
 import { RUNGS } from "../rungs.js";
 
 // Use the same match as the engine's mulligan check. The Follow sees an example,
@@ -20,7 +20,10 @@ export function DealGuide({ view, onWatch }: { view: PlayerSnapshot; onWatch: ()
   return (
     <section className="deal-guide">
       <div>
-        <small>{lead ? "Lead · You open the floor" : "Follow · You dance second"}</small>
+        <small>
+          {lead ? "Lead · You open the floor" : "Follow · You dance second"}
+          {view.rules.level && ` · ${view.rules.level.name}`}
+        </small>
         <h2>
           {waiting
             ? "Get ready to dance"
@@ -77,9 +80,9 @@ export function Landing({ view }: { view: PlayerSnapshot }) {
   );
 }
 
-export function PhraseGoals({ view, solo }: { view: PlayerSnapshot; solo: boolean }) {
+export function PhraseGoals({ view, partner }: { view: PlayerSnapshot; partner: ScorePartner }) {
   const { phrase, rules, shared } = view;
-  const [best] = useState(() => bestScore(view.contentHash, solo));
+  const [best] = useState(() => bestScore(view.contentHash, partner));
   const bonus = rules.phraseBonuses;
   const score = shared.connection + shared.style;
   const next = [...rules.ratings]
@@ -142,7 +145,7 @@ export function PhraseGoals({ view, solo }: { view: PlayerSnapshot; solo: boolea
       )}
       {best !== null && (
         <p className="score-record">
-          ✦ {solo ? "Best with Coco" : "Best on this device"} · {best}
+          ✦ {partner ? "Best with Coco" : "Best on this device"} · {best}
         </p>
       )}
       <h3>

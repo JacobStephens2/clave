@@ -73,8 +73,8 @@ describe("the call and the answer · rulebook §7.1", () => {
     state = applyOk(state, { type: "END_DANCE", role: "follow", callId: null });
     expect(state.turnDance.callAnswered).toBe(true);
     expect(state.turnDance.callStyle).toBe(styleOf("call_001") + callRules.inPocketStyle);
-    // A 1-Style Move, count 2's own +1 Style from Open, and the call in the pocket.
-    expect(state.shared.style - before).toBe(3);
+    // A 1-Style Move, count 2's own +1 Style from Open, and the call's 1 Style in the pocket.
+    expect(state.shared.style - before).toBe(4);
     expect(state.turnDance.bonusStyle).toBe(1);
     expect(state.shared.afinque).toBe(1);
     expect(state.call).toBeNull();
@@ -112,7 +112,9 @@ describe("the call and the answer · rulebook §7.1", () => {
     state = applyOk(state, { type: "END_DANCE", role: "follow", callId: null });
     expect(state.turnDance.callAnswered).toBe(false);
     expect(state.turnDance.callDropped).toBe(true);
-    expect(state.shared.connection).toBe(content.rules.initialConnection - 1);
+    expect(state.shared.connection).toBe(
+      content.rules.initialConnection - callRules.missConnectionCost,
+    );
   });
 
   it("covers the call with a Recovery card: no Connection lost and the phrase stays clean", () => {
@@ -199,9 +201,9 @@ describe("the call and the answer · rulebook §7.1", () => {
 
   it("pays the song card before the dropped call's Connection, which keeps the dance alive", () => {
     // Count 5 pays +1 Connection for playing no Position card; Change the room goes unmet on
-    // the same 8-count, so the couple's last Connection is spent and replaced, in that order.
+    // the same 8-count, so the couple spends everything it had left after the card paid.
     const state = countFive("call_003");
-    state.shared.connection = 1;
+    state.shared.connection = callRules.missConnectionCost;
     const danced = applyOk(danceMove(state, ["mov_002"]), {
       type: "END_DANCE",
       role: "follow",
@@ -348,7 +350,7 @@ describe("the call and the answer · rulebook §7.1", () => {
     let state = danceMove(standing, ["mov_002"]);
     state = applyOk(state, { type: "END_DANCE", role: "follow", callId: "call_001" });
     expect(state.call?.callId).toBe("call_001");
-    expect(state.shared.connection).toBe(standing.shared.connection - 1);
+    expect(state.shared.connection).toBe(standing.shared.connection - callRules.missConnectionCost);
     state = applyOk(state, { type: "UNDO_TURN", role: "follow" });
     expect(state.call).toEqual(standing.call);
     expect(state.shared).toEqual(standing.shared);
@@ -377,10 +379,13 @@ describe("afinque · rulebook §7.2", () => {
       earned.push(state.shared.style - before);
     }
     expect(links).toEqual([1, 2, 3, 4, 5]);
-    // Each answer is a 1-Style Move and a 0-Style call, the first one in the pocket; whatever
-    // is left over is the afinque bonus for the link that answer reached.
+    // Each answer is a 1-Style Move and the call's own Style, the first one in the pocket;
+    // whatever is left over is the afinque bonus for the link that answer reached.
     expect(
-      earned.map((value, index) => value - 1 - (index === 0 ? callRules.inPocketStyle : 0)),
+      earned.map(
+        (value, index) =>
+          value - 1 - styleOf("call_001") - (index === 0 ? callRules.inPocketStyle : 0),
+      ),
     ).toEqual(callRules.afinqueBonus);
   });
 
@@ -586,12 +591,12 @@ describe("what the snapshot publishes about the call", () => {
   });
 
   it("projects what ending the 8-count now would pay, net of the call it would drop", () => {
-    // Count 5's +1 Connection and the unmet call's −1 land on the same 8-count and cancel.
+    // Count 5's +1 Connection and the unmet call's −2 land on the same 8-count and net to −1.
     const standing = countFive("call_003");
     const danced = danceMove(standing, ["mov_002"]);
     expect(snapshotFor(danced, "follow", content).turn).toMatchObject({
       songBonus: { style: 0, connection: 1 },
-      ifEndedNow: { style: 0, connection: 0, lost: false },
+      ifEndedNow: { style: 0, connection: -1, lost: false },
     });
 
     // Count 2 pays Style alone, so there is nothing to cover the drop with: the dance ends.
@@ -615,14 +620,14 @@ describe("what the snapshot publishes about the call", () => {
 
   it("forecasts that Stay close saves the dance while every named call ends it", () => {
     const standing = countFive("call_003");
-    standing.shared.connection = 1;
+    standing.shared.connection = callRules.missConnectionCost;
     const danced = danceMove(standing, ["mov_002"]);
     const follow = snapshotFor(danced, "follow", content);
     const lead = snapshotFor(danced, "lead", content);
     expect(follow.call?.met).toBe(false);
     expect(follow.turn).toMatchObject({
       songBonus: { style: 0, connection: 1 },
-      ifEndedNow: { style: 0, connection: 0, lost: false },
+      ifEndedNow: { style: 0, connection: -1, lost: false },
       ifCalledNow: { lost: true, nextAnswer: null },
     });
     expect(lead.turn).toEqual(follow.turn);

@@ -3,6 +3,7 @@ import {
   chooseBotAction,
   createEnvelope,
   envelopeSnapshot,
+  type BotSkill,
   type GameAction,
   type PlayerSnapshot,
   type ResumeEnvelope,
@@ -10,6 +11,17 @@ import {
 } from "@clave/engine";
 import { create, type StoreApi } from "zustand";
 import { hotseatResume, soloResume } from "./browser-resume.js";
+import { NO_NOTES, forgetAsk, notedAsk, notedCoco, type CocoNotes } from "./coco-notes.js";
+import {
+  DEFAULT_SKILL,
+  knownLevel,
+  rememberedLevel,
+  rememberedNotesOn,
+  rememberedSkill,
+  rememberLevel,
+  rememberNotesOn,
+  rememberSkill,
+} from "./preferences.js";
 import { browserRooms, createRoom, type RoomTransport, type RoomView } from "./room.js";
 
 export type { PartnerPresence } from "./room.js";
@@ -24,9 +36,20 @@ interface AppStore extends RoomView {
   passTo: Role | null;
   hasHotseatResume: boolean;
   savedSoloRole: Role | null;
+  /** The level and the Coco the next new dance starts with, as chosen on the home screen. */
+  nextLevel: string | undefined;
+  nextSkill: BotSkill;
+  /** How well Coco dances in the solo game on screen. */
+  skill: BotSkill;
+  notes: CocoNotes;
+  notesOn: boolean;
+  chooseLevel: (id: string) => void;
+  chooseSkill: (skill: BotSkill) => void;
+  setNotesOn: (on: boolean) => void;
   hydrate: () => void;
-  newHotseat: () => void;
-  newSolo: (role: Role) => void;
+  /** Starts at the chosen level; a rematch passes the level it was danced at. */
+  newHotseat: (level?: string) => void;
+  newSolo: (role: Role, rematch?: { level: string | undefined; skill: BotSkill }) => void;
   resumeSolo: () => void;
   discardSolo: () => void;
   advanceBot: (expected: PlayerSnapshot, skip?: boolean) => void;
@@ -34,12 +57,19 @@ interface AppStore extends RoomView {
   discardHotseat: () => void;
   acceptPass: () => void;
   dispatch: (action: GameAction) => void;
-  createOnline: (role: Role) => Promise<void>;
+  createOnline: (role: Role, level?: string) => Promise<void>;
   joinOnline: (code: string, role: Role) => Promise<void>;
   resumeOnline: () => void;
   forgetOnline: () => void;
   leaveGame: () => void;
   clearError: () => void;
+}
+
+interface SoloGame {
+  role: Role;
+  envelope: ResumeEnvelope;
+  skill: BotSkill;
+  notes: CocoNotes;
 }
 
 function toHex(bytes: Uint8Array): string {
@@ -93,12 +123,14 @@ function initialState(
   });
   // Always publish the human's view. The bot receives its own snapshot only
   // inside advanceBot. Solo games never emit two-player completion beacons.
-  const publishSolo = (envelope: ResumeEnvelope, role: Role) => {
+  const publishSolo = ({ envelope, role, skill, notes }: SoloGame) => {
     set({
       screen: "game",
       mode: "solo",
       envelope,
       viewerRole: role,
+      skill,
+      notes,
       savedSoloRole: role,
       snapshot: envelopeSnapshot(envelope, role),
       passTo: null,
@@ -106,9 +138,14 @@ function initialState(
     });
   };
 
-  const saveAndPublishSolo = (envelope: ResumeEnvelope, role: Role): void => {
-    soloResume.write({ role, envelope });
-    publishSolo(envelope, role);
+  const saveAndPublishSolo = (game: SoloGame): void => {
+    soloResume.write(game);
+    publishSolo(game);
+  };
+
+  const newEnvelope = (gameId: string, level: string | undefined) => {
+    const known = knownLevel(level);
+    return createEnvelope({ seed: randomSeed(), gameId, ...(known ? { level: known } : {}) });
   };
 
   return {
@@ -125,21 +162,41 @@ function initialState(
     hasHotseatResume: false,
     savedSoloRole: null,
     hasOnlineResume: false,
+    nextLevel: knownLevel(null),
+    nextSkill: DEFAULT_SKILL,
+    skill: DEFAULT_SKILL,
+    notes: NO_NOTES,
+    notesOn: true,
+
+    chooseLevel: (id) => {
+      rememberLevel(id);
+      set({ nextLevel: id });
+    },
+    chooseSkill: (skill) => {
+      rememberSkill(skill);
+      set({ nextSkill: skill });
+    },
+    setNotesOn: (on) => {
+      rememberNotesOn(on);
+      set({ notesOn: on });
+    },
 
     hydrate: () => {
       set({
+        nextLevel: rememberedLevel(),
+        nextSkill: rememberedSkill(),
+        notesOn: rememberedNotesOn(),
         hasHotseatResume: Boolean(hotseatResume.read()),
         hasOnlineResume: room.hasSavedSeat(),
         savedSoloRole: soloResume.read()?.role ?? null,
       });
     },
 
-    newSolo: (role) => {
+    newSolo: (role, rematch) => {
       room.leave(false);
-      saveAndPublishSolo(
-        createEnvelope({ seed: randomSeed(), gameId: randomGameId("solo") }),
-        role,
-      );
+      const { level, skill } = rematch ?? { level: get().nextLevel, skill: get().nextSkill };
+      const envelope = newEnvelope(randomGameId("solo"), level);
+      saveAndPublishSolo({ role, envelope, skill, notes: NO_NOTES });
     },
 
     resumeSolo: () => {
@@ -149,7 +206,7 @@ function initialState(
         return;
       }
       room.leave(false);
-      publishSolo(saved.envelope, saved.role);
+      publishSolo({ skill: DEFAULT_SKILL, notes: NO_NOTES, ...saved });
     },
 
     discardSolo: () => {
@@ -161,23 +218,28 @@ function initialState(
       // A timeout scheduled before a reload, rematch or manual skip must be harmless.
       if (get().snapshot !== expected) return;
       do {
-        const { mode, viewerRole, envelope } = get();
+        const { mode, viewerRole, envelope, skill, notes } = get();
         if (mode !== "solo" || !envelope || desiredRole(envelope) === viewerRole) return;
-        const action = chooseBotAction(envelopeSnapshot(envelope, desiredRole(envelope)));
+        const view = envelopeSnapshot(envelope, desiredRole(envelope));
+        const action = chooseBotAction(view, skill);
         if (!action) return;
         const result = applyEnvelopeAction(envelope, action);
         if (!result.ok) {
           set({ error: result.error.message });
           return;
         }
-        saveAndPublishSolo(result.envelope, viewerRole);
+        saveAndPublishSolo({
+          role: viewerRole,
+          envelope: result.envelope,
+          skill,
+          notes: action.type === "END_DANCE" ? notedCoco(notes, view, action.callId) : notes,
+        });
       } while (skip);
     },
 
-    newHotseat: () => {
+    newHotseat: (level = get().nextLevel) => {
       room.leave(false);
-      const seed = randomSeed();
-      const envelope = createEnvelope({ seed, gameId: randomGameId() });
+      const envelope = newEnvelope(randomGameId(), level);
       hotseatResume.write(envelope);
       set({
         screen: "game",
@@ -237,7 +299,14 @@ function initialState(
         return;
       }
       if (get().mode === "solo") {
-        saveAndPublishSolo(result.envelope, get().viewerRole);
+        const { viewerRole, skill, notes, snapshot } = get();
+        const noted =
+          action.type === "END_DANCE" && snapshot
+            ? notedAsk(notes, snapshot, action.callId)
+            : action.type === "UNDO_TURN"
+              ? forgetAsk(notes, envelope.state.songIndex)
+              : notes;
+        saveAndPublishSolo({ role: viewerRole, envelope: result.envelope, skill, notes: noted });
         return;
       }
       hotseatResume.write(result.envelope);
@@ -254,7 +323,7 @@ function initialState(
       completionBeacon(result.envelope);
     },
 
-    createOnline: room.create,
+    createOnline: (role, level = get().nextLevel) => room.create(role, knownLevel(level)),
     joinOnline: room.join,
     resumeOnline: room.resume,
     forgetOnline: room.forget,

@@ -69,7 +69,16 @@ export interface PlayerSnapshot {
   shared: GameState["shared"];
   /** This game's own rules, so a resumed game shows the numbers it is being played with. */
   rules: {
+    initialConnection: number;
     maximumConnection: number;
+    initialStyle: number;
+    startingMoney: number;
+    incomePerTurn: number;
+    handSize: number;
+    /** What an 8-count with no Move costs in Connection; null when it is free. */
+    awkwardConnectionCost: number | null;
+    /** The level this game is played at; null when its content names none. */
+    level: { id: string; name: string } | null;
     lessonCosts: ContentSet["rules"]["lessonCosts"];
     /** Which tiers' lessons land on top of the draw pile; null when every one goes to discard. */
     lessonToDrawTop: NonNullable<ContentSet["rules"]["lessonToDrawTop"]> | null;
@@ -103,6 +112,16 @@ export interface PlayerSnapshot {
     mulliganUsed: boolean;
     ready: boolean;
   };
+  /**
+   * How many of each card each player's deck holds, wherever they are, in catalog order: the
+   * starter and everything learned since, all of it public. Never says where a card is.
+   */
+  decks: Record<Role, Record<string, number>>;
+  /**
+   * The private lesson each player drew into their hand as their latest turn ended, until they
+   * finish their next one. Null when that turn put none on top of their draw pile.
+   */
+  justLearned: GameState["justLearned"];
   partner: {
     role: Role;
     handCount: number;
@@ -257,6 +276,21 @@ function answerHint(state: GameState, contentSet: ContentSet, actions: GameActio
   return [];
 }
 
+/** `role`'s whole deck by card. Cards never leave a deck, so every pile adds up to it. */
+function deckOf(state: GameState, role: Role, contentSet: ContentSet): Record<string, number> {
+  const { hand, drawPile, discardPile } = state.players[role];
+  const { position, move, flourish } = state.table;
+  const counts = new Map<string, number>();
+  for (const entry of [...hand, ...drawPile, ...discardPile, position, move?.card, flourish])
+    if (entry?.owner === role) counts.set(entry.cardId, (counts.get(entry.cardId) ?? 0) + 1);
+  return Object.fromEntries(
+    contentSet.cards.flatMap(({ id }) => {
+      const count = counts.get(id);
+      return count ? [[id, count]] : [];
+    }),
+  );
+}
+
 function cardView(
   instance: CardInstance | null,
   cards: Record<string, DanceCard>,
@@ -284,6 +318,7 @@ export function snapshotFor(
   const ratingDefinition = state.rating
     ? (contentSet.rules.ratings.find((entry) => entry.name === state.rating) ?? null)
     : null;
+  const level = contentSet.levels?.find(({ id }) => id === contentSet.level);
   const cap = afinqueCap(contentSet);
   const answerAt = (links: number) => ({
     links,
@@ -309,7 +344,14 @@ export function snapshotFor(
     currentSong: state.songIndex >= 0 ? (contentSet.song.cards[state.songIndex] ?? null) : null,
     shared: { ...state.shared },
     rules: {
+      initialConnection: contentSet.rules.initialConnection,
       maximumConnection: contentSet.rules.maximumConnection,
+      initialStyle: contentSet.rules.initialStyle,
+      startingMoney: contentSet.rules.startingMoney,
+      incomePerTurn: contentSet.rules.incomePerTurn,
+      handSize: contentSet.rules.handSize,
+      awkwardConnectionCost: contentSet.rules.awkwardConnectionCost ?? null,
+      level: level ? { id: level.id, name: level.name } : null,
       lessonCosts: { ...contentSet.rules.lessonCosts },
       lessonToDrawTop: contentSet.rules.lessonToDrawTop
         ? { ...contentSet.rules.lessonToDrawTop }
@@ -372,6 +414,11 @@ export function snapshotFor(
       mulliganUsed: self.mulliganUsed,
       ready: self.ready,
     },
+    decks: {
+      lead: deckOf(state, "lead", contentSet),
+      follow: deckOf(state, "follow", contentSet),
+    },
+    justLearned: { ...state.justLearned },
     partner: {
       role: partnerRole,
       handCount: partner.hand.length,

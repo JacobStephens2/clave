@@ -2,6 +2,7 @@ import {
   canonicalStringify,
   content as bundledContent,
   contentBytes as bundledContentBytes,
+  contentForLevel,
   contentHash as bundledContentHash,
   verifyContentHash,
   type ContentSet,
@@ -74,13 +75,19 @@ function contentOf(envelope: ResumeEnvelope): ContentSet {
   return content;
 }
 
-/** A new game's envelope on the bundled content. */
-export function createEnvelope(options: { seed: ShuffleSeed; gameId?: string }): ResumeEnvelope {
-  const state = createGame(options);
+/** A new game's envelope on the bundled content, at `level` or at the default level. */
+export function createEnvelope(options: {
+  seed: ShuffleSeed;
+  gameId?: string;
+  level?: string;
+}): ResumeEnvelope {
+  const { level, ...game } = options;
+  const { content, contentBytes, contentHash } = contentForLevel(level);
+  const state = createGame({ ...game, content, contentHash });
   return {
     engineVersion: ENGINE_VERSION,
-    contentHash: bundledContentHash,
-    contentBytes: bundledContentBytes,
+    contentHash,
+    contentBytes,
     seed: state.seed,
     actions: [],
     state,

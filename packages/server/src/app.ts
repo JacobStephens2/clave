@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { getConnInfo } from "@hono/node-server/conninfo";
+import { content } from "@clave/content";
 import { ENGINE_VERSION, RoleSchema } from "@clave/engine";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -42,11 +43,27 @@ export function createApp(options: {
     if (!limiter.allow(caller, Date.now()))
       return context.json({ error: "Too many rooms created. Try again in a minute." }, 429);
     const body = z
-      .object({ role: RoleSchema, test: z.boolean().optional().default(false) })
+      .object({
+        role: RoleSchema,
+        test: z.boolean().optional().default(false),
+        // A level is chosen by its ID alone: a client can never send rules of its own. Tabs
+        // opened before levels send none, and take the default.
+        level: z
+          .string()
+          .refine((id) => content.levels?.some((level) => level.id === id))
+          .optional(),
+      })
       .safeParse(await context.req.json().catch(() => ({})));
-    if (!body.success) return context.json({ error: "Choose Lead or Follow." }, 400);
+    if (!body.success) {
+      const level = body.error.issues.every((issue) => issue.path[0] === "level");
+      return context.json(
+        { error: level ? "Choose one of the levels on offer." : "Choose Lead or Follow." },
+        400,
+      );
+    }
     try {
-      return context.json(rooms.create(body.data.role, body.data.test), 201);
+      const { role, test, level } = body.data;
+      return context.json(rooms.create(role, test, level), 201);
     } catch (error) {
       return context.json(
         { error: error instanceof Error ? error.message : "Could not create the room." },

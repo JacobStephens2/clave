@@ -47,7 +47,7 @@ export class RoomManager {
     }
   }
 
-  create(role: Role, test = false): SeatCredentials {
+  create(role: Role, test = false, level?: string): SeatCredentials {
     // Only unfinished rooms hold a place; finished or abandoned ones never come back.
     if (this.database.countActiveRooms() >= 50)
       throw new Error("The dance floor is full. Try again later.");
@@ -57,7 +57,7 @@ export class RoomManager {
     const timestamp = now();
     const record: RoomRecord = {
       code,
-      envelope: createEnvelope({ seed: seed(), gameId: code }),
+      envelope: createEnvelope({ seed: seed(), gameId: code, ...(level ? { level } : {}) }),
       leadToken: role === "lead" ? seatToken : null,
       followToken: role === "follow" ? seatToken : null,
       createdAt: timestamp,

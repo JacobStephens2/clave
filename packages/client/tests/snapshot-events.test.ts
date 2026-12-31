@@ -122,10 +122,15 @@ function thirdAnswerInARow(): { before: GameState; after: GameState } {
   };
 }
 
-/** Basic 8-counts until the song reaches `songIndex`: nothing danced, nothing called. */
+/**
+ * Basic 8-counts until the song reaches `songIndex`: nothing danced, nothing called. Each one
+ * costs Connection, so the couple is handed enough to reach it.
+ */
 function advanceTo(state: GameState, songIndex: number): GameState {
   while (state.songIndex < songIndex && state.status === "playing") {
     const role = state.activeRole;
+    const { initialConnection } = content.rules;
+    state = { ...state, shared: { ...state.shared, connection: initialConnection } };
     state = applyOk(state, { type: "END_DANCE", role, callId: null });
     state = applyOk(state, { type: "END_LESSON", role });
   }

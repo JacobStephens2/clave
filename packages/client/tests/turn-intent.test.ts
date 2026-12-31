@@ -1,4 +1,4 @@
-import { content } from "@clave/content";
+import { content, contentForLevel } from "@clave/content";
 import {
   applyAction,
   createGame,
@@ -320,7 +320,7 @@ describe("the heading and the floor hint share one moment", () => {
         {
           kind: "end",
           action: { type: "END_DANCE", role: "lead", callId: null },
-          label: "Dance the basic",
+          label: "Dance the basic · −1 Connection",
         },
         {
           kind: "stumble",
@@ -356,6 +356,7 @@ describe("the heading and the floor hint share one moment", () => {
       instruction: null,
       note: "The hold gives up this 8-count\u2019s song bonus.",
       openingGuide: "Closed Position is staged. Play Cross Body Lead — Closed for +2 Style.",
+      quietNote: null,
       picker: null,
       controls: {
         kind: "return",
@@ -592,16 +593,17 @@ describe("sentences on an established floor", () => {
 
   it("explains a Flourish against where the Move started, even after a transition", () => {
     let state = establishedState();
-    state.players.lead.hand.push({ instanceId: id("flo_004"), cardId: "flo_004", owner: "lead" });
-    state = applyOk(state, { type: "PLAY_MOVE", role: "lead", moveInstanceId: id("mov_002") });
+    state.players.lead.hand.push({ instanceId: id("flo_003"), cardId: "flo_003", owner: "lead" });
+    state = applyOk(state, { type: "ADJUST", role: "lead", positionInstanceId: id("pos_002") });
+    state = applyOk(state, { type: "PLAY_MOVE", role: "lead", moveInstanceId: id("mov_013") });
     state = applyOk(state, {
       type: "TRANSITION",
       role: "lead",
-      positionInstanceId: id("pos_002"),
+      positionInstanceId: id("pos_001"),
     });
     const view = snapshotFor(state, "lead", content);
-    expect(offerFor(readDanceStep(view, NO_INTENT), id("flo_004")).sentence).toBe(
-      "Needs Closed · Move started from Open",
+    expect(offerFor(readDanceStep(view, NO_INTENT), id("flo_003")).sentence).toBe(
+      "Needs Open or Half-Open · Move started from Closed",
     );
   });
 
@@ -832,15 +834,15 @@ describe("ending the dance step", () => {
   });
 
   it("nets the dropped call against the song card instead of promising its Connection", () => {
-    // 8-count 5, "Stay close": +1 Connection for playing no Position, straight back out again.
+    // 8-count 5, "Stay close": +1 Connection for playing no Position, and the drop takes 2 back.
     const state = establishedState();
     state.songIndex = 4;
-    state.shared.connection = 1;
+    state.shared.connection = 2;
     const view = snapshotFor(withCall(state, "call_002", true), "lead", content);
     expect(view.turn.songBonus).toEqual({ style: 0, connection: 1 });
-    expect(view.turn.ifEndedNow).toEqual({ style: 0, connection: 0, lost: false });
+    expect(view.turn.ifEndedNow).toEqual({ style: 0, connection: -1, lost: false });
     const step = readDanceStep(view, NO_INTENT);
-    expect(endControlOf(step).label).toBe("Dance the basic · drops the call");
+    expect(endControlOf(step).label).toBe("Dance the basic · −1 Connection · drops the call");
     const picker = pickerOf(step);
     expect(picker.outcome).toEqual({
       kind: "lost",
@@ -861,9 +863,9 @@ describe("ending the dance step", () => {
     });
     const view = snapshotFor(danced, "lead", content);
     expect(view.call?.met).toBe(false);
-    expect(view.turn.ifEndedNow).toEqual({ style: 1, connection: -1, lost: false });
+    expect(view.turn.ifEndedNow).toEqual({ style: 1, connection: -2, lost: false });
     expect(endControlOf(readDanceStep(view, NO_INTENT)).label).toBe(
-      "Claim song bonus · +1 Style, −1 Connection · drops the call",
+      "Claim song bonus · +1 Style, −2 Connection · drops the call",
     );
   });
 
@@ -877,10 +879,10 @@ describe("ending the dance step", () => {
     });
     const view = snapshotFor(danced, "lead", content);
     expect(view.call?.met).toBe(true);
-    // The song card's +1 Style, and the call's own 1 Style collected with it.
-    expect(view.turn.ifEndedNow).toEqual({ style: 2, connection: 0, lost: false });
+    // The song card's +1 Style, and the call's own 2 Style collected with it.
+    expect(view.turn.ifEndedNow).toEqual({ style: 3, connection: 0, lost: false });
     expect(endControlOf(readDanceStep(view, NO_INTENT)).label).toBe(
-      "Claim song bonus · +2 Style total",
+      "Claim song bonus · +3 Style total",
     );
   });
 
@@ -894,16 +896,14 @@ describe("ending the dance step", () => {
     );
   });
 
-  it("keeps the plain labels when the song pays nothing", () => {
-    const view = snapshotFor(establishedState(), "lead", content);
-    expect(view.turn.songBonus).toBeNull();
-    const step = readDanceStep(view, NO_INTENT);
-    const controls = step.telling?.controls;
-    expect(controls?.kind).toBe("row");
-    expect(controls?.kind === "row" && controls.controls[0]).toMatchObject({
-      kind: "end",
-      label: "Dance the basic",
-    });
+  it("prices the basic when the song pays nothing, and keeps the plain label where it is free", () => {
+    const labelAt = (contentSet: typeof content) => {
+      const view = snapshotFor(establishedState(), "lead", contentSet);
+      expect(view.turn.songBonus).toBeNull();
+      return endControlOf(readDanceStep(view, NO_INTENT)).label;
+    };
+    expect(labelAt(content)).toBe("Dance the basic · −1 Connection");
+    expect(labelAt(contentForLevel("lvl_001").content)).toBe("Dance the basic");
   });
 
   it("offers every call the snapshot makes legal, with its ask, Style, and chain", () => {
@@ -937,7 +937,7 @@ describe("ending the dance step", () => {
     expect(favoured.map((option) => option.callId)).toEqual(["call_001"]);
     expect(favoured[0]!.inPocket).toBe(view.rules.call?.inPocketStyle);
     expect(favoured[0]!.sentence).toBe(
-      "Stay with me. Ask your partner to dance a Move — any Move. Pays no Style of its own. This song card favours it: 1 more Style.",
+      "Stay with me. Ask your partner to dance a Move — any Move. Pays 1 Style when answered. This song card favours it: 1 more Style.",
     );
   });
 
@@ -1032,7 +1032,7 @@ describe("ending the dance step", () => {
     const step = readDanceStep(view, NO_INTENT);
     // Both ways out of this 8-count — the sheet and the gold control — name one price.
     expect(pickerOf(step).price).toBe(
-      "Unanswered: −1 Connection, and the phrase loses its clean +3",
+      "Unanswered: −2 Connection, and the phrase loses its clean +3",
     );
     expect(pickerOf(step).price).toBe(step.call?.price);
   });
@@ -1094,7 +1094,7 @@ describe("the call standing over an 8-count", () => {
       headline: "Follow calls Stay close",
       ask: "Follow asks: dance your Move from Closed or Half-Closed.",
       reward: "4 Style · ★ +1 in the pocket",
-      price: "Unanswered: −1 Connection, and the phrase loses its clean +3",
+      price: "Unanswered: −2 Connection, and the phrase loses its clean +3",
       met: false,
       state: "Not answered yet",
     });
@@ -1128,7 +1128,7 @@ describe("the call standing over an 8-count", () => {
     const state = withCall(establishedState(), "call_005");
     state.phrase.stumbled = true;
     const view = snapshotFor(state, "lead", content);
-    expect(readDanceStep(view, NO_INTENT).call?.price).toBe("Unanswered: −1 Connection");
+    expect(readDanceStep(view, NO_INTENT).call?.price).toBe("Unanswered: −2 Connection");
   });
 
   it("drops it too once an earlier call in this phrase already went unanswered", () => {
@@ -1138,9 +1138,9 @@ describe("the call standing over an 8-count", () => {
     state.phrase.droppedCall = true;
     const view = snapshotFor(state, "lead", content);
     expect(view.phrase.stumbled).toBe(false);
-    expect(readDanceStep(view, NO_INTENT).call?.price).toBe("Unanswered: −1 Connection");
+    expect(readDanceStep(view, NO_INTENT).call?.price).toBe("Unanswered: −2 Connection");
     expect(callHandoff(snapshotFor(state, "follow", content), "lead")?.price).toBe(
-      "Unanswered: −1 Connection",
+      "Unanswered: −2 Connection",
     );
   });
 
@@ -1154,7 +1154,7 @@ describe("the call standing over an 8-count", () => {
     expect(step.call).toMatchObject({
       met: true,
       state: "Answered · finish to collect",
-      reward: "1 Style",
+      reward: "2 Style",
     });
   });
 
@@ -1193,9 +1193,9 @@ describe("the call standing over an 8-count", () => {
     const view = snapshotFor(state, "lead", content);
     const step = readDanceStep(view, NO_INTENT);
     expect(view.call?.met).toBe(true);
-    // 1 Style printed, 1 more in the pocket, 1 from the chain: all of it, for nothing at risk.
+    // 2 Style printed, 1 more in the pocket, 1 from the chain: all of it, for nothing at risk.
     expect(step.call?.covers[0]?.note).toBe(
-      "Your 8-count already answers this call — covering gives up its 3 Style and breaks the chain.",
+      "Your 8-count already answers this call — covering gives up its 4 Style and breaks the chain.",
     );
     expect(offerFor(step, id("rec_001")).playNote).toBe(step.call?.covers[0]?.note);
   });
@@ -1303,7 +1303,7 @@ describe("the hot-seat handoff", () => {
       name: "Stay close",
       ask: "Follow asks: dance your Move from Closed or Half-Closed.",
       reward: "4 Style · ★ +1 in the pocket",
-      price: "Unanswered: −1 Connection, and the phrase loses its clean +3",
+      price: "Unanswered: −2 Connection, and the phrase loses its clean +3",
       sentence:
         "Follow called Stay close: dance your Move from Closed or Half-Closed. Your answer.",
     });
@@ -1373,5 +1373,58 @@ describe("the note that survives a phone width", () => {
     const view = snapshotFor(state, "lead", content);
     expect(view.legalActions.some((action) => action.type === "ADJUST")).toBe(false);
     expect(readDanceStep(view, NO_INTENT).telling?.note).toBeNull();
+  });
+});
+
+describe("an 8-count with no Move in it", () => {
+  const cost = content.rules.awkwardConnectionCost!;
+
+  it("shows what the basic costs before it is danced", () => {
+    const view = snapshotFor(openingState(), "lead", content);
+    expect(endControlOf(readDanceStep(view, NO_INTENT)).label).toBe(
+      `Dance the basic · −${cost} Connection`,
+    );
+  });
+
+  it("still names the cost when the song card pays the same Connection back", () => {
+    // 8-count 5, "Stay close": +1 Connection for playing no Position.
+    const state = establishedState();
+    state.songIndex = 4;
+    const view = snapshotFor(state, "lead", content);
+    expect(view.turn.songBonus).toEqual({ style: 0, connection: 1 });
+    const step = readDanceStep(view, NO_INTENT);
+    expect(step.telling?.quietNote).toBe(`No Move: −${cost} Connection. The song gives +1.`);
+    expect(pickerOf(step).quiet).toBe(`No Move this 8-count: −${cost} Connection.`);
+  });
+
+  it("names no cost at a level where the basic is free", () => {
+    const { content: classNight } = contentForLevel("lvl_001");
+    const state = establishedState();
+    const view = snapshotFor(state, "lead", classNight);
+    expect(view.rules.awkwardConnectionCost).toBeNull();
+    const step = readDanceStep(view, NO_INTENT);
+    expect(endControlOf(step).label).not.toContain("−");
+    expect(pickerOf(step).quiet).toBeNull();
+  });
+
+  it("counts a Position's own Style in the opening it suggests", () => {
+    const state = openingState();
+    const halfClosed = content.cards.find((card) => card.type === "position" && card.moveStyle)!;
+    const move = content.cards.find(
+      (card) =>
+        card.type === "move" &&
+        card.positions.some((name) => name === (halfClosed as { position: string }).position),
+    )!;
+    state.players.lead.hand = [halfClosed, move].map((card) => ({
+      instanceId: id(card.id),
+      cardId: card.id,
+      owner: "lead" as const,
+    }));
+    const { moveStyle } = halfClosed as { moveStyle?: number };
+    const { style } = move as { style: number };
+    const view = snapshotFor(state, "lead", content);
+    expect(readDanceStep(view, NO_INTENT).telling?.openingGuide).toBe(
+      `Try ${halfClosed.name} → ${move.name} for +${style + moveStyle!} Style.`,
+    );
   });
 });

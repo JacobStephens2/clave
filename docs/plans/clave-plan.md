@@ -58,9 +58,9 @@ journal note, kept because it is the actual point of the project.
 
 Rule-section references are to `docs/rules/game-rules.md`.
 
-- **FR-1 Setup (§4):** role selection, full 8-card starter decks, empty starting floor,
+- **FR-1 Setup (§4):** role selection, full 9-card starter decks, one per role, empty starting floor,
   Lead chooses the opening Position before its matching Move; opening hand of 4 with
-  a one-time mulligan when no Position and Move in hand match, Connection 4 / Style 0 / $0, ordered 16-card Llorarás song
+  a one-time mulligan when no Position and Move in hand match, Connection 3 / Style 0 / $0, ordered 16-card Llorarás song
   deck, Beginner supply + Intermediate market of 3 + face-down Advanced deck.
 - **FR-2 Turn loop (§5):** alternating turns Lead-first; per turn: +$1 and song-card
   reveal → dance → optional lesson → discard freely and draw to 4 with reshuffle on
@@ -69,7 +69,7 @@ Rule-section references are to `docs/rules/game-rules.md`.
 - **FR-3 Dance rules (§6):** per-turn limits (≤2 Positions, ≤1 Move, ≤1 Flourish);
   opening an empty state with Position + matching Move; move-position matching;
   transition only immediately after a move; flourish only on this turn's move with
-  matching tags; dance-the-basic; stumble (clear table, −2 Connection) with Return to
+  matching tags; dance-the-basic (no Move costs 1 Connection); stumble (clear table, −2 Connection) with Return to
   Basic (−1) and Reconnect (−0) played from hand. Per the 2026-07-18 ruling: a
   stumble replaces only turn step 2 (Dance); steps 1, 3, and 4 proceed normally.
 - **FR-4 Song bonuses (§7):** all 16 Llorarás song-card conditions from
@@ -300,8 +300,8 @@ Alternatives considered: LAN-only hosting on the Mac (works for home play but ad
   meaningful. No DOM, no I/O, no wall-clock.
 - **`packages/content`** — `cards.json`, deck/supply definitions,
   `song-lloraras.json`, zod schemas, and a consistency check that asserts counts
-  against the card-list doc (20-card Intermediate deck, 6-card Advanced deck,
-  8-card starters, 16 song cards).
+  against the card-list doc (22-card Intermediate deck, 4-card Advanced deck,
+  9-card starters, 16 song cards).
 - **`packages/client`** — React PWA. Screens: Home (new hot-seat game / create room /
   join room / resume, role pick) and Match (table: dance state + current song card
   top; Connection/Style/money/phrase HUD; markets; own hand fanned bottom; log; pass
@@ -668,8 +668,8 @@ evening" — is why the answer is four small rules rather than a new system:
 
 - **The call and the answer** (rulebook 7.1). As a dance step ends, a player takes the
   song card's bonus _or_ makes one of seven named calls over their partner's next
-  8-count. An answered call pays Style; a dropped one costs 1 Connection — the game's
-  first involuntary Connection cost, and its only loss path besides the stumble.
+  8-count. An answered call pays Style; a dropped one costs 2 Connection. Besides
+  the stumble, that and an 8-count with no Move are how a dance is lost.
 - **Afinque** (7.2) — calls answered in a row, paying each answer extra Style, breaking
   on a drop, a cover, a stumble, or an 8-count with no Move.
 - **The hold** (6.4) — one Position card played before anything else in the 8-count,
