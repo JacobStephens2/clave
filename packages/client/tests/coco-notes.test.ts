@@ -315,7 +315,11 @@ describe("where the notes are read", () => {
 
 describe("what Coco says of its own 8-count", () => {
   /** Coco's lesson step after an 8-count that ended like this. */
-  function after(entry: object, awkwardConnectionCost: number | null = 1): PlayerSnapshot {
+  function after(
+    entry: object,
+    awkwardConnectionCost: number | null = 1,
+    awkwardFreeWhenHoldTaken = true,
+  ): PlayerSnapshot {
     const last = { hold: null, move: null, rung: "awkward", callOutcome: null, callMade: null };
     return {
       ...view,
@@ -323,7 +327,7 @@ describe("what Coco says of its own 8-count", () => {
       phase: "lesson",
       songIndex: 1,
       log: [],
-      rules: { ...rules, awkwardConnectionCost },
+      rules: { ...rules, awkwardConnectionCost, awkwardFreeWhenHoldTaken },
       danceHistory: [{ ...last, ...entry }] as unknown as PlayerSnapshot["danceHistory"],
     };
   }
@@ -332,10 +336,16 @@ describe("what Coco says of its own 8-count", () => {
     expect(narration(after({}))).toBe("I danced the basic. No Move, so −1 Connection.");
     expect(narration(after({}, 2))).toContain("−2 Connection");
     expect(narration(after({}, null))).toBe("I danced the basic. Your turn next!");
-    expect(narration(after({ hold: {} }))).toBe("I only took the hold. No Move, so −1 Connection.");
+    expect(narration(after({ hold: "adjusted" }))).toBe(
+      "I only adjusted the hold. No Move, so −1 Connection.",
+    );
+    expect(narration(after({ hold: "taken" }, 1, false))).toBe(
+      "I only took the hold. No Move, so −1 Connection.",
+    );
   });
 
   it("claims no cost for an 8-count that was spared one", () => {
+    expect(narration(after({ hold: "taken" }))).toBe("I only took the hold. Your turn next!");
     expect(narration(after({ rung: "break" }))).toBe("I stumbled. Fresh floor, your turn!");
     expect(narration(after({ rung: "recovered", callOutcome: "covered" }))).toBe(
       "I covered your call. Your turn next!",

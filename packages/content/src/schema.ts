@@ -152,6 +152,9 @@ export const ContentSetSchema = z.object({
     // What an 8-count costs when it ends with no Move danced, unless it stumbled, dropped its
     // call, or covered it. Absent: a basic is free.
     awkwardConnectionCost: z.number().int().positive().optional(),
+    // That cost is spared when the 8-count took the hold: a Position played alone onto a floor
+    // that was empty when the 8-count began. Absent: a hold alone always pays.
+    awkwardFreeWhenHoldTaken: z.literal(true).optional(),
     lessonCosts: z.object({
       beginner: z.number().int().nonnegative(),
       intermediate: z.number().int().nonnegative(),

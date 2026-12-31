@@ -208,9 +208,13 @@ pub fn resolve(content: &Content, song: &Song, plan: &Plan) -> Outcome {
             0
         };
     }
+    // Trained and replayed 8-counts are always planned whole, so the song still shows the floor
+    // as it was when the 8-count began.
+    let took_hold = plan.hold.is_some() && song.floor(content).is_none();
+    let spared = content.awkward_free_when_hold_taken && took_hold;
     if dropped {
         connection = (connection - content.missed_call_cost).max(0);
-    } else if plan.move_card.is_none() && !covered {
+    } else if plan.move_card.is_none() && !covered && !spared {
         connection = (connection - content.awkward_cost).max(0);
     }
     Outcome {

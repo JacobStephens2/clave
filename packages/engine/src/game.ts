@@ -714,10 +714,14 @@ function makeCall(state: GameState, role: Role, contentSet: ContentSet, callId: 
 
 /**
  * What this 8-count costs for ending with no Move danced, or 0. A stumble has its own price, a
- * covered call covers the whole 8-count, and a dropped call's cost is never charged on top.
+ * covered call covers the whole 8-count, and a dropped call's cost is never charged on top. Where
+ * the content says so, taking the hold on a floor that was empty when the 8-count began is free
+ * too: `hold` remembers that floor, which the Position has covered by now.
  */
 function awkwardCost({ turnDance: turn }: GameState, contentSet: ContentSet): number {
-  const spared = turn.moveCardId !== null || turn.stumbled || turn.callDropped || turn.callCovered;
+  const tookHold = contentSet.rules.awkwardFreeWhenHoldTaken === true && turn.hold === "taken";
+  const spared =
+    tookHold || turn.moveCardId !== null || turn.stumbled || turn.callDropped || turn.callCovered;
   return spared ? 0 : (contentSet.rules.awkwardConnectionCost ?? 0);
 }
 

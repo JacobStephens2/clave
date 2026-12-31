@@ -1397,6 +1397,22 @@ describe("an 8-count with no Move in it", () => {
     expect(pickerOf(step).quiet).toBe(`No Move this 8-count: −${cost} Connection.`);
   });
 
+  it("names no cost once the hold is taken on an empty floor, and says so beforehand", () => {
+    const state = openingState();
+    state.players.lead.hand = [{ instanceId: id("pos_002"), cardId: "pos_002", owner: "lead" }];
+    const before = readDanceStep(snapshotFor(state, "lead", content), NO_INTENT);
+    expect(before.telling?.instruction).toContain("Unlike the basic, it costs no Connection.");
+    expect(endControlOf(before).label).toContain(`−${cost} Connection`);
+    const held = applyOk(state, {
+      type: "ADJUST",
+      role: "lead",
+      positionInstanceId: id("pos_002"),
+    });
+    const after = readDanceStep(snapshotFor(held, "lead", content), NO_INTENT);
+    expect(endControlOf(after).label).not.toContain("−");
+    expect(pickerOf(after).quiet).toBeNull();
+  });
+
   it("names no cost at a level where the basic is free", () => {
     const { content: classNight } = contentForLevel("lvl_001");
     const state = establishedState();

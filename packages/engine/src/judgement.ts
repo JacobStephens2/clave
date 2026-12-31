@@ -467,7 +467,10 @@ function resolve(view: PlayerSnapshot, table: Table, plan: Plan): Outcome {
   }
   if (move < 0) {
     outcome.afinque = 0;
-    if (!outcome.dropped && !covered)
+    // `table.floor` is the floor now: a hold taken earlier in this 8-count already lies on it.
+    const tookHold = turn.hold === "taken" || (plan.hold >= 0 && table.floor < 0);
+    const spared = rules.awkwardFreeWhenHoldTaken && tookHold;
+    if (!outcome.dropped && !covered && !spared)
       connection = Math.max(0, connection - (rules.awkwardConnectionCost ?? 0));
   }
   outcome.connection = connection;

@@ -77,6 +77,8 @@ export interface PlayerSnapshot {
     handSize: number;
     /** What an 8-count with no Move costs in Connection; null when it is free. */
     awkwardConnectionCost: number | null;
+    /** Taking the hold on an empty floor spares that cost; adjusting it, or a basic, does not. */
+    awkwardFreeWhenHoldTaken: boolean;
     /** The level this game is played at; null when its content names none. */
     level: { id: string; name: string } | null;
     lessonCosts: ContentSet["rules"]["lessonCosts"];
@@ -351,6 +353,7 @@ export function snapshotFor(
       incomePerTurn: contentSet.rules.incomePerTurn,
       handSize: contentSet.rules.handSize,
       awkwardConnectionCost: contentSet.rules.awkwardConnectionCost ?? null,
+      awkwardFreeWhenHoldTaken: contentSet.rules.awkwardFreeWhenHoldTaken ?? false,
       level: level ? { id: level.id, name: level.name } : null,
       lessonCosts: { ...contentSet.rules.lessonCosts },
       lessonToDrawTop: contentSet.rules.lessonToDrawTop

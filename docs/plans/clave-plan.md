@@ -69,12 +69,13 @@ Rule-section references are to `docs/rules/game-rules.md`.
 - **FR-3 Dance rules (§6):** per-turn limits (≤2 Positions, ≤1 Move, ≤1 Flourish);
   opening an empty state with Position + matching Move; move-position matching;
   transition only immediately after a move; flourish only on this turn's move with
-  matching tags; dance-the-basic (no Move costs 1 Connection); stumble (clear table, −2 Connection) with Return to
+  matching tags; dance-the-basic (no Move costs 1 Connection, unless the 8-count took the hold on an
+  empty floor); stumble (clear table, −2 Connection) with Return to
   Basic (−1) and Reconnect (−0) played from hand. Per the 2026-07-18 ruling: a
   stumble replaces only turn step 2 (Dance); steps 1, 3, and 4 proceed normally.
 - **FR-4 Song bonuses (§7):** all 16 Llorarás song-card conditions from
   `docs/cards/v1-card-list.md`, applied immediately to the active player's 8-count.
-- **FR-5 Phrase-end scoring (§7):** clean phrase +3, variety +1 per extra position,
+- **FR-5 Phrase-end scoring (§7):** clean phrase +3, variety +2 per extra position,
   shared flair +2, pose finish +3; table cleared to owners' discard piles.
 - **FR-6 Lessons (§8):** Beginner $1 / Intermediate $2 / Advanced $3 (montuno only);
   market refill on purchase; one private lesson per round (Lead turn + Follow turn);

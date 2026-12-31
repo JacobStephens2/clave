@@ -46,6 +46,7 @@ describe("optional content fields", () => {
   it("adds nothing to content that prints none of them, so stored hashes still verify", () => {
     const rules = { ...content.rules };
     delete rules.awkwardConnectionCost;
+    delete rules.awkwardFreeWhenHoldTaken;
     const decks = { ...content.decks };
     delete decks.starterFollow;
     const cards = content.cards.map((card) => {

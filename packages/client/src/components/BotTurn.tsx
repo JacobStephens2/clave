@@ -19,9 +19,15 @@ export function BotMark() {
 function quietLine(view: PlayerSnapshot, last: PlayerSnapshot["danceHistory"][number]): string {
   if (last.rung === "break") return "I stumbled. Fresh floor, your turn!";
   if (last.callOutcome === "covered") return "I covered your call. Your turn next!";
-  const did = last.hold ? "I only took the hold" : "I danced the basic";
-  const cost = view.rules.awkwardConnectionCost;
-  return cost ? `${did}. No Move, so −${cost} Connection.` : `${did}. Your turn next!`;
+  const did =
+    last.hold === "taken"
+      ? "I only took the hold"
+      : last.hold === "adjusted"
+        ? "I only adjusted the hold"
+        : "I danced the basic";
+  const { awkwardConnectionCost: cost, awkwardFreeWhenHoldTaken } = view.rules;
+  const spared = awkwardFreeWhenHoldTaken && last.hold === "taken";
+  return cost && !spared ? `${did}. No Move, so −${cost} Connection.` : `${did}. Your turn next!`;
 }
 
 // Everything Coco says is public, even while the bot is still playing.

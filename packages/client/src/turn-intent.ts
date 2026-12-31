@@ -545,9 +545,13 @@ function outsFor(view: PlayerSnapshot): string[] {
 function instructionFor(view: PlayerSnapshot, moment: StepMoment): string | null {
   if (moment === "hold") {
     const floor = floorPosition(view);
+    const free =
+      view.rules.awkwardFreeWhenHoldTaken && view.rules.awkwardConnectionCost !== null
+        ? " Unlike the basic, it costs no Connection."
+        : "";
     return floor
       ? `No Move in your hand includes ${floor}. A Position alone adjusts the hold: that gives up the song bonus, and you can still call.`
-      : "No Move in your hand pairs with a Position. One Position alone takes the hold: that gives up the song bonus, and leaves a floor to call from.";
+      : `No Move in your hand pairs with a Position. One Position alone takes the hold: that gives up the song bonus, and leaves a floor to call from.${free}`;
   }
   if (moment === "move") {
     const floor = floorPosition(view);
@@ -595,7 +599,9 @@ export function positionStyle(card: CardView["card"] | undefined): number {
 
 /** The Connection that ending here costs for want of a Move: a call left standing prices itself. */
 function quietCost(view: PlayerSnapshot): number {
-  const spared = view.turn.moveCardId !== null || view.turn.callCovered || view.call !== null;
+  const tookHold = view.rules.awkwardFreeWhenHoldTaken && view.turn.hold === "taken";
+  const spared =
+    tookHold || view.turn.moveCardId !== null || view.turn.callCovered || view.call !== null;
   return spared ? 0 : (view.rules.awkwardConnectionCost ?? 0);
 }
 

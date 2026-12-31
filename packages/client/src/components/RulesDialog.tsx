@@ -10,6 +10,7 @@ import {
 } from "react";
 import { contentForLevel, parseContentBytes, type ContentSet } from "@clave/content";
 import type { PlayerSnapshot, ResumeEnvelope, Role } from "@clave/engine";
+import { alternatives } from "../phrasing.js";
 import { knownLevel } from "../preferences.js";
 import { RUNGS } from "../rungs.js";
 import { useAppStore } from "../store.js";
@@ -71,6 +72,7 @@ function RulesDialog({ onClose, section }: { onClose: () => void; section: strin
   const awkwardCost = liveRules
     ? liveRules.awkwardConnectionCost
     : (rules.awkwardConnectionCost ?? null);
+  const takenHoldFree = (liveRules ?? rules).awkwardFreeWhenHoldTaken === true;
   const handSize = liveRules?.handSize ?? rules.handSize;
   const styledPositions = (view?.cardCatalog ?? content.cards).filter(
     (card) => card.type === "position" && card.moveStyle !== undefined,
@@ -97,10 +99,14 @@ function RulesDialog({ onClose, section }: { onClose: () => void; section: strin
     };
   }, [section]);
 
+  const noMoveSpared = [
+    ...(takenHoldFree ? ["took the hold on an empty floor"] : []),
+    ...(call ? ["dropped a call", "covered one with a Recovery"] : []),
+  ];
   const noMoveCosts =
     awkwardCost === null
       ? ""
-      : ` An 8-count with no Move costs ${awkwardCost} Connection${call ? ", unless it dropped a call or a Recovery covered one" : ""}.`;
+      : ` An 8-count with no Move costs ${awkwardCost} Connection${noMoveSpared.length > 0 ? `, unless it ${alternatives(noMoveSpared)}` : ""}.`;
   // The five rungs in the order the rulebook prints them; `checkedAt` is the order the engine
   // tests them in, which is what the precedence line below reads out.
   const ladder: { rung: string; checkedAt: number; meaning: string }[] = [
@@ -320,7 +326,9 @@ function RulesDialog({ onClose, section }: { onClose: () => void; section: strin
               with a Position and a matching Move together is still the stronger play
               {awkwardCost === null
                 ? ""
-                : `: a hold with no Move after it costs ${awkwardCost} Connection`}
+                : takenHoldFree
+                  ? `, but taking the hold on an empty floor costs no Connection, even with no Move after it. Adjusting the hold and dancing no Move costs ${awkwardCost} Connection`
+                  : `: a hold with no Move after it costs ${awkwardCost} Connection`}
               .
             </p>
           </aside>

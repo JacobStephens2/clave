@@ -105,6 +105,8 @@ pub struct Content {
     pub hand_size: usize,
     pub stumble_cost: i32,
     pub awkward_cost: i32,
+    /// Taking the hold on an empty floor spares the awkward cost.
+    pub awkward_free_when_hold_taken: bool,
     /// Beginner, intermediate, advanced, as `lessonCosts` names them.
     pub lesson_costs: [i32; 3],
     pub lesson_to_draw_top: [bool; 3],
@@ -294,6 +296,9 @@ impl Content {
             hand_size: whole(&rules["handSize"]) as usize,
             stumble_cost: whole(&rules["stumble"]["defaultConnectionCost"]),
             awkward_cost: whole_or_zero(&rules["awkwardConnectionCost"]),
+            awkward_free_when_hold_taken: rules["awkwardFreeWhenHoldTaken"]
+                .as_bool()
+                .unwrap_or(false),
             lesson_costs: tiers.map(|tier| whole(&rules["lessonCosts"][tier])),
             lesson_to_draw_top: tiers
                 .map(|tier| rules["lessonToDrawTop"][tier].as_bool().unwrap_or(false)),

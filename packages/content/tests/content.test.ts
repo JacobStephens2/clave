@@ -266,7 +266,7 @@ describe("the call · rulebook §7.1", () => {
         style: 2,
         condition: { op: "moveFrom", positions: ["Open", "Half-Open"] },
       },
-      { id: "call_003", name: "Change the room", style: 4, condition: { op: "positionChanged" } },
+      { id: "call_003", name: "Change the room", style: 5, condition: { op: "positionChanged" } },
       { id: "call_004", name: "Echo me", style: 5, condition: { op: "partnerPlayedMovePhrase" } },
       {
         id: "call_005",

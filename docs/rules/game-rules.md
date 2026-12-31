@@ -56,8 +56,9 @@ only, never on other moves.
 them, and the song and phrase bonuses grant more.
 
 **Connection** is the couple's hold on each other and the music. You start at 3. You
-lose Connection when you stumble, when a call over you drops, and when an 8-count goes by
-without a Move; some song bonuses restore it. It is capped at 10 and it is worth points at the end - protect it.
+lose Connection when you stumble, when a call over you drops, and when an 8-count goes
+by without a Move, unless you spent it taking the hold on an empty floor; some song
+bonuses restore it. It is capped at 10 and it is worth points at the end - protect it.
 
 **The call.** As your dance step ends you can **claim the song bonus** you earned
 or **make a call**. Calling gives up that bonus to ask your partner for one of seven
@@ -106,6 +107,8 @@ change three numbers and nothing else. Pick one before you deal, and keep it for
 | **Class Night** | 4        | costs nothing           | −1 Connection  | Learn the songs. The floor forgives you. |
 | **Social**      | 3        | −1 Connection           | −2 Connection  | The floor as it is.                      |
 | **Showcase**    | 3        | −2 Connection           | −2 Connection  | Every quiet 8-count costs twice.         |
+
+On any night, an 8-count spent taking the hold on an empty floor costs nothing (6.4).
 
 ## 5. Playing the Game
 
@@ -166,18 +169,20 @@ its printed Style. It is discarded along with its move.
 
 > **Example.** The position is Closed. Ana plays **Cross Body Lead — Closed** (tags:
 > Closed, Half-Closed — it matches) for 2 Style, then transitions by playing **Open
-> Position** on top of Closed, and flourishes the move with **Arm Overhead** for 1 more
-> Style. Three cards, 3 Style, and the couple now stands in Open.
+> Position** on top of Closed, and flourishes the move with **Arm Overhead** for 2 more
+> Style. Three cards, 4 Style, and the couple now stands in Open.
 
 ### 6.3 The basic and the stumble
 
 **Dancing the basic.** You may always play zero cards. The couple dances the basic
 step through the 8-count — no Style, and the dance state stays as it is.
 
-**A quiet 8-count.** An 8-count that ends with no Move danced — the basic, or a hold alone —
-costs the couple **1 Connection**, after your song card pays. You are never charged twice:
-a stumble costs only the stumble, a dropped call costs only the drop, and an 8-count whose
-call you covered (7.1) costs nothing more.
+**A quiet 8-count.** An 8-count that ends with no Move danced — the basic, or adjusting the
+hold and nothing more — costs the couple **1 Connection**, after your song card pays. **Taking
+the hold is free:** if the floor was empty when your 8-count began and you put a Position on
+it (6.4), you pay nothing. The basic on an empty floor still pays. You are never charged
+twice: a stumble costs only the stumble, a dropped call costs only the drop, and an 8-count
+whose call you covered (7.1) costs nothing more.
 
 **Stumbling.** Instead of dancing, you may declare a **stumble** (usually because
 nothing in your hand matches the current position). Clear the dance state — all cards
@@ -202,7 +207,9 @@ your hand:
 
 - **Take the hold** — the floor is empty: your Position goes down and the couple
   connects there. (Opening with a Position _and_ a matching Move together is the
-  stronger play; taking the hold alone is for a hand that has no matching Move.)
+  stronger play; taking the hold alone is for a hand that has no matching Move. It costs
+  no Connection, so any Position gets you safely into the montuno, when the floor is
+  empty again.)
 - **Adjust the hold** — a position is established: your Position replaces it, and the
   old card goes to its owner's discard pile. It must be a different position.
 
@@ -223,13 +230,13 @@ Every 8-count ends on exactly one **rung**. Rungs score nothing by themselves; t
 are the record of how the dance is going, and they are what the phrase strip and the
 end-of-song recap show you.
 
-| Rung          | When                                                                               | Afinque   | Connection                                     |
-| ------------- | ---------------------------------------------------------------------------------- | --------- | ---------------------------------------------- |
-| **Perfect**   | a call stood over you and you answered it with a Move                              | +1 link   | —                                              |
-| **Clean**     | you danced a Move and no call stood over you                                       | unchanged | —                                              |
-| **Awkward**   | you danced no Move — the basic, or a hold alone — or you dropped the call over you | breaks    | −1, or −2 if you dropped a call                |
-| **Recovered** | you covered the call over you with a Recovery card                                 | breaks    | —                                              |
-| **Break**     | you stumbled                                                                       | breaks    | −2 (−1 with Return to Basic, 0 with Reconnect) |
+| Rung          | When                                                                               | Afinque   | Connection                                                                 |
+| ------------- | ---------------------------------------------------------------------------------- | --------- | -------------------------------------------------------------------------- |
+| **Perfect**   | a call stood over you and you answered it with a Move                              | +1 link   | —                                                                          |
+| **Clean**     | you danced a Move and no call stood over you                                       | unchanged | —                                                                          |
+| **Awkward**   | you danced no Move — the basic, or a hold alone — or you dropped the call over you | breaks    | −1 (0 if you took the hold on an empty floor), or −2 if you dropped a call |
+| **Recovered** | you covered the call over you with a Recovery card                                 | breaks    | —                                                                          |
+| **Break**     | you stumbled                                                                       | breaks    | −2 (−1 with Return to Basic, 0 with Reconnect)                             |
 
 Where more than one line could fit, they are checked in this order: break, recovered,
 perfect, awkward, clean. **Clean** here describes a single 8-count; the **Clean
@@ -279,7 +286,7 @@ You may make a call only if:
 | **Stay with me**      | nothing more — any Move answers                           | 1     |
 | **Open it up**        | dance it from Open or Half-Open                           | 2     |
 | **Echo me**           | dance one of the Moves **you** danced earlier this phrase | 5     |
-| **Change the room**   | change the position during the 8-count                    | 4     |
+| **Change the room**   | change the position during the 8-count                    | 5     |
 | **Stay close**        | dance it from Closed or Half-Closed                       | 4     |
 | **Style it**          | include a Flourish                                        | 5     |
 | **Show me something** | dance a Move worth 3 Style or more                        | 4     |
@@ -315,9 +322,9 @@ covering a call spends the card and nothing else.
 > Flourish, so she gives up no bonus when she
 > calls **Change the room**, 8-count 3's favoured call (★). On 8-count 4 Beto dances
 > **Cross Body Lead — Open** for 2 Style and transitions to **Closed Position**: the
-> position changed, so the call is answered — 4 Style for the call and 1 for calling
+> position changed, so the call is answered — 5 Style for the call and 1 for calling
 > in the pocket. Beto makes no call of his own, so he also takes 8-count 4's bonus,
-> "+1 Style if your Move is worth 2+ Style". Nine Style across the two 8-counts, and
+> "+1 Style if your Move is worth 2+ Style". Ten Style across the two 8-counts, and
 > afinque is at one link.
 
 ### 7.2 Afinque
@@ -451,14 +458,14 @@ Everything else is unchanged.
 is a transition · a Position before anything else takes or adjusts the hold (and gives
 up the song bonus) · empty floor must be opened with Position + matching Move ·
 flourish only on your own move, same turn · a Move danced from Half-Closed earns +4 Style ·
-no Move = −1 Connection.
+no Move = −1 Connection, but taking the hold on an empty floor is free.
 
 **The call:** one of the seven · not on 8-counts 8 or 16 · needs a position on the
 floor · answered = its Style, +1 in the pocket (★), + afinque · dropped = −2
 Connection, charged after your own song card pays · cover it by discarding a Recovery
 card.
 
-**The seven:** Stay with me 1 · Open it up 2 · Echo me 5 · Change the room 4 · Stay
+**The seven:** Stay with me 1 · Open it up 2 · Echo me 5 · Change the room 5 · Stay
 close 4 · Style it 5 · Show me something 4.
 
 **Afinque** (links 1–5): +0 · +0 · +1 · +1 · +2 extra Style on the answer. Breaks on a

@@ -15,7 +15,9 @@ function patched(
   };
 }
 
-const awkward = patched({}, { awkwardConnectionCost: 1 });
+const awkward = patched({}, { awkwardConnectionCost: 1, awkwardFreeWhenHoldTaken: true });
+/** Content that charges a hold taken on an empty floor like any other quiet 8-count. */
+const strict = patched({}, { awkwardConnectionCost: 1, awkwardFreeWhenHoldTaken: undefined });
 /** Content that prints no awkward cost, as every game stored before it does. */
 const free = patched({}, { awkwardConnectionCost: undefined });
 const messages = (state: GameState) => state.log.map((entry) => entry.message);
@@ -111,7 +113,7 @@ describe("a Position's moveStyle", () => {
 });
 
 describe("the awkward cost", () => {
-  it("charges the basic and a hold alone, after the song card pays, and breaks the afinque", () => {
+  it("charges the basic and an adjusted hold alone, after the song card pays, and breaks the afinque", () => {
     const basic = followTurn(awkward, []);
     basic.shared.afinque = 2;
     const { connection } = basic.shared;
@@ -135,6 +137,36 @@ describe("the awkward cost", () => {
     paid.currentSongId = "song_005";
     paid.shared.connection = 1;
     expect(end(paid, awkward)).toMatchObject({ status: "playing", shared: { connection: 1 } });
+  });
+
+  it("spares a hold taken on a floor that was empty when the 8-count began", () => {
+    const opening = readyGame(testSeed(42), awkward);
+    setHand(opening, "lead", ["pos_001"]);
+    opening.shared.afinque = 2;
+    const { connection } = opening.shared;
+    // The basic on that same empty floor still pays.
+    expect(end(opening, awkward).shared.connection).toBe(connection - 1);
+
+    const held = play(opening, awkward, "ADJUST", "pos_001");
+    expect(snapshotFor(held, "lead", awkward).turn.ifEndedNow).toMatchObject({ connection: 0 });
+    for (const callId of [null, "call_001"]) {
+      const ended = end(held, awkward, callId);
+      expect(ended.shared).toMatchObject({ connection, afinque: 0 });
+      expect(ended.turnDance.rung).toBe("awkward");
+      expect(messages(ended)).not.toContain("The 8-count goes by without a Move: −1 Connection.");
+    }
+
+    // At the last Connection it is what keeps the dance alive.
+    held.shared.connection = 1;
+    expect(end(held, awkward)).toMatchObject({ status: "playing", shared: { connection: 1 } });
+  });
+
+  it("charges a taken hold too where the content does not spare it", () => {
+    const opening = readyGame(testSeed(42), strict);
+    setHand(opening, "lead", ["pos_001"]);
+    expect(snapshotFor(opening, "lead", strict).rules.awkwardFreeWhenHoldTaken).toBe(false);
+    const held = play(opening, strict, "ADJUST", "pos_001");
+    expect(end(held, strict).shared.connection).toBe(opening.shared.connection - 1);
   });
 
   it("charges nothing for an 8-count that danced, or where the content prints no cost", () => {

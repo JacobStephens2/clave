@@ -31,6 +31,7 @@
     "danceLimits": { "positions": 2, "moves": 1, "flourishes": 1 },
     "stumble": { "defaultConnectionCost": 2 },
     "awkwardConnectionCost": 1,
+    "awkwardFreeWhenHoldTaken": true,
     "lessonCosts": { "beginner": 1, "intermediate": 2, "advanced": 3 },
     "phraseBonuses": {
       "clean": 3,
@@ -95,7 +96,7 @@
           "id": "call_003",
           "name": "Change the room",
           "ask": "change the position during your 8-count",
-          "style": 4,
+          "style": 5,
           "condition": { "op": "positionChanged" }
         },
         {
@@ -253,7 +254,7 @@
       "tier": "A",
       "type": "move",
       "positions": ["Open", "Half-Open"],
-      "style": 4
+      "style": 5
     },
     {
       "id": "mov_012",
@@ -261,7 +262,7 @@
       "tier": "A",
       "type": "move",
       "positions": ["Open", "Half-Open"],
-      "style": 4
+      "style": 5
     },
     {
       "id": "flo_001",
@@ -269,7 +270,7 @@
       "tier": "I",
       "type": "flourish",
       "positions": "any",
-      "style": 1,
+      "style": 2,
       "pose": false
     },
     {
@@ -278,7 +279,7 @@
       "tier": "I",
       "type": "flourish",
       "positions": "any",
-      "style": 1,
+      "style": 2,
       "pose": false
     },
     {

@@ -161,8 +161,11 @@ describe("rulebook", () => {
       expect(text).toContain(level.description);
       expect(text).toContain(`Start at ${rules.initialConnection} Connection`);
       const cost = rules.awkwardConnectionCost;
-      if (cost) expect(text).toContain(`an 8-count with no Move costs ${cost} Connection`);
-      else expect(text).not.toMatch(/no Move (after it )?costs/);
+      if (cost) {
+        expect(text).toContain(`an 8-count with no Move costs ${cost} Connection`);
+        expect(text).toContain("unless it took the hold on an empty floor, dropped a call, or");
+        expect(text).toContain("taking the hold on an empty floor costs no Connection");
+      } else expect(text).not.toMatch(/no Move (after it )?costs/);
       await act(async () => root?.unmount());
       document.body.replaceChildren();
     }

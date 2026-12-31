@@ -44,8 +44,8 @@ happens inside its 8-count.
 | mov_008 | Cross Body Lead — Outside Turn | I    | Open, Closed, Half-Open, Half-Closed | 3     |
 | mov_009 | New York Walk                  | I    | Open, Half-Open                      | 3     |
 | mov_010 | Change of Place (Enchufla)     | I    | Open, Half-Open                      | 3     |
-| mov_011 | Sombrero                       | A    | Open, Half-Open                      | 4     |
-| mov_012 | Follow Double Turn             | A    | Open, Half-Open                      | 4     |
+| mov_011 | Sombrero                       | A    | Open, Half-Open                      | 5     |
+| mov_012 | Follow Double Turn             | A    | Open, Half-Open                      | 5     |
 
 ## Flourishes
 
@@ -54,8 +54,8 @@ danced from. v1 has no flourish state tracking (no free-hand checks).
 
 | ID      | Name                  | Tier | Position tags   | Style | Notes    |
 | ------- | --------------------- | ---- | --------------- | ----- | -------- |
-| flo_001 | Arm Overhead (Lead)   | I    | any             | 1     |          |
-| flo_002 | Arm Overhead (Follow) | I    | any             | 1     |          |
+| flo_001 | Arm Overhead (Lead)   | I    | any             | 2     |          |
+| flo_002 | Arm Overhead (Follow) | I    | any             | 2     |          |
 | flo_003 | Hand Twist            | B    | Open, Half-Open | 1     |          |
 | flo_004 | Dip                   | A    | any             | 4     | **Pose** |
 | flo_005 | Ponche                | B    | any             | 0     | **Pose** |
@@ -184,7 +184,7 @@ answerer danced a Move — the basic never answers.
 | -------- | ----------------- | ---------------------------------------------- | ----- |
 | call_001 | Stay with me      | dance a Move — any Move                        | 1     |
 | call_002 | Open it up        | dance your Move from Open or Half-Open         | 2     |
-| call_003 | Change the room   | change the position during your 8-count        | 4     |
+| call_003 | Change the room   | change the position during your 8-count        | 5     |
 | call_004 | Echo me           | dance a Move I have already danced this phrase | 5     |
 | call_005 | Stay close        | dance your Move from Closed or Half-Closed     | 4     |
 | call_006 | Style it          | include a Flourish                             | 5     |
@@ -204,6 +204,8 @@ Social is the default, and prints the rules as they stand.
 | lvl_001 | Class Night | 4                   | free                    | −1 Connection  |
 | lvl_002 | Social      | 3                   | −1 Connection           | −2 Connection  |
 | lvl_003 | Showcase    | 3                   | −2 Connection           | −2 Connection  |
+
+At every level an 8-count that took the hold on an empty floor costs nothing (rulebook 6.3).
 
 ## Variant Full Decks (no-lessons game)
 

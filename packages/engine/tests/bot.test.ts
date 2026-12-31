@@ -1,4 +1,4 @@
-import { contentForLevel } from "@clave/content";
+import { cocoModelFor, contentForLevel } from "@clave/content";
 import { describe, expect, it } from "vitest";
 import {
   adviseCall,
@@ -9,6 +9,7 @@ import {
   type BotSkill,
   type GameState,
 } from "../src/index.js";
+import { weighPlans } from "../src/judgement.js";
 import { applyOk, readyGame, setHand, testSeed } from "./helpers.js";
 
 const { content, contentHash } = contentForLevel();
@@ -76,6 +77,25 @@ describe("Coco", () => {
     setHand(state, "follow", ["mov_001", "rec_001"]);
     state = finishDance(state);
     expect(state.status).toBe("playing");
+  });
+
+  it("takes the hold on an empty floor when the basic would end the dance", () => {
+    let state = readyGame(testSeed(151), content);
+    setHand(state, "lead", ["pos_002"]);
+    state.shared.connection = 1;
+    expect(choose(state).type).toBe("ADJUST");
+    const ending = (hold: boolean) => {
+      const { plans } = weighPlans(snapshotFor(state, "lead", content), cocoModelFor("lvl_002"));
+      return plans.find(
+        ({ option }) => !option.stumble && option.call < 0 && option.hold >= 0 === hold,
+      )!.value;
+    };
+    // Weighing again with the hold already down, Coco still knows the 8-count is free.
+    const [planned, basic] = [ending(true), ending(false)];
+    expect(planned).toBeGreaterThan(basic);
+    state = applyOk(state, choose(state));
+    expect(ending(false)).toBeCloseTo(planned, 6);
+    expect(finishDance(state).shared.connection).toBe(1);
   });
 
   it("chooses the same whatever its partner is hiding", () => {
