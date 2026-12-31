@@ -203,8 +203,10 @@ function readTable(view: PlayerSnapshot): Table {
     pocket: view.call?.inPocket ?? false,
     pool: [],
   };
+  // Counted from the floor this 8-count began on: a card covered since is in their discard, and
+  // forgetting that would change the odds, and so the plan, halfway through a turn.
   const hidden = [...theirs];
-  for (const card of onTable) if (card.owner === partner) hidden[at(card.cardId)]! -= 1;
+  for (const card of view.floorAtStart) if (card.owner === partner) hidden[at(card.cardId)]! -= 1;
   const learned = view.justLearned[partner];
   table.pool = possibleHands(table, hidden, learned ? at(learned) : -1, view.partner.handCount);
   return table;

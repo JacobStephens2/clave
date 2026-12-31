@@ -514,11 +514,11 @@ Status: proposed. Not adopted until Jacob confirms.
 Sombrero and Follow Double Turn go from 4 Style to **5** each. Their positions, their $3 price
 and their two copies in the Advanced deck are the same.
 
-Reason: with both at 4 and the rest of these numbers in place, a pair could leave them alone
-and lose nothing. The best-scoring pair in an independent check danced Sombrero in 3.6% of its
-songs and Follow Double Turn in 0.2%, and pairs barred from Advanced lessons scored as well as
-the rest. At 5, strong pairs dance them in 9–72% and 5–68% of songs. The range is wide because
-pairs still tend to favour one or the other.
+Reason: with both at 4 and the rest of these numbers in place, strong pairs could stop dancing
+them. The best-scoring pair in an independent check danced Sombrero in 3.6% of its songs and
+Follow Double Turn in 0.2%. At 5, strong pairs dance them in 9–72% and 5–68% of songs. The range
+is wide because pairs still tend to favour one or the other. They remain a choice, not a need:
+two pairs barred from Advanced lessons still scored 118 and 120, as well as the rest.
 
 Status: proposed. Not adopted until Jacob confirms.
 

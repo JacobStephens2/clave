@@ -131,6 +131,31 @@ describe("Coco", () => {
     }
   });
 
+  it("values its plan the same after every card, so it never drops one halfway", () => {
+    let compared = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      let state = createGame({ seed: testSeed(seed), content, contentHash });
+      let turn = -1;
+      let expected = 0;
+      while (state.status === "setup" || state.status === "playing") {
+        const role = state.status === "setup" ? state.setupRole : state.activeRole;
+        const view = snapshotFor(state, role, content);
+        if (state.status === "playing" && state.phase === "dance") {
+          const { plans } = weighPlans(view, cocoModelFor(view.rules.level?.id));
+          const worth = view.shared.style + Math.max(...plans.map(({ value }) => value));
+          if (turn === state.songIndex) {
+            expect(worth).toBeCloseTo(expected, 6);
+            compared++;
+          }
+          turn = state.songIndex;
+          expected = worth;
+        }
+        state = applyOk(state, chooseBotAction(view)!);
+      }
+    }
+    expect(compared).toBeGreaterThan(100);
+  });
+
   it("plays both seats through whole songs with legal, deterministic steps", () => {
     const seen = new Set<string>();
     for (let seed = 1; seed <= 4; seed++) {

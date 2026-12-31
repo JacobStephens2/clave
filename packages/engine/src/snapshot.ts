@@ -137,6 +137,11 @@ export interface PlayerSnapshot {
     move: (CardView & { dancedFrom: string }) | null;
     flourish: CardView | null;
   };
+  /**
+   * The cards that lay on the floor when this 8-count began: a card played over since has gone to
+   * its owner's discard, not back to their hand. Public then and now. Empty outside a dance step.
+   */
+  floorAtStart: CardInstance[];
   market: {
     beginner: DanceCard[];
     intermediate: DanceCard[];
@@ -203,6 +208,13 @@ export interface PlayerSnapshot {
 
 function lookup(contentSet: ContentSet): Record<string, DanceCard> {
   return Object.fromEntries(contentSet.cards.map((card) => [card.id, card]));
+}
+
+function cardsOn(table: GameState["table"] | undefined): CardInstance[] {
+  if (!table) return [];
+  return [table.position, table.move?.card ?? null, table.flourish]
+    .filter((card) => card !== null)
+    .map((card) => ({ ...card }));
 }
 
 /** The standing call as both players see it, judged against the active player's dance. */
@@ -437,6 +449,7 @@ export function snapshotFor(
         : null,
       flourish: cardView(state.table.flourish, cards),
     },
+    floorAtStart: cardsOn(state.checkpoint?.table),
     market: {
       beginner: contentSet.decks.beginnerSupply.map((id) => cards[id]!),
       intermediate: state.market.intermediateDisplay.map((id) => cards[id]!),
