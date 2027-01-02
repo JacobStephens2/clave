@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { content } from "@clave/content";
+import { content, parseContentBytes } from "@clave/content";
 import {
   applyAction,
   createGame,
@@ -18,6 +18,7 @@ import { testSeed } from "./test-seed.js";
 interface GoldenReplay {
   id: string;
   seed: string;
+  contentBytes: string;
   ending: string;
   actions: GameAction[];
 }
@@ -35,9 +36,10 @@ function applyOk(state: GameState, action: GameAction): GameState {
 function replayed(id: string): GameState {
   const replay = replays.find((entry) => entry.id === id);
   if (!replay) throw new Error(`No golden replay ${id}. Regenerate with npm run golden:write.`);
-  let state = createGame({ seed: replay.seed, content });
+  const contentSet = parseContentBytes(replay.contentBytes);
+  let state = createGame({ seed: replay.seed, content: contentSet });
   for (const action of replay.actions) {
-    const result = applyAction(state, action, content);
+    const result = applyAction(state, action, contentSet);
     if (!result.ok)
       throw new Error(
         `Golden replay ${id} no longer replays (${result.error.code}). Regenerate with npm run golden:write.`,
@@ -64,7 +66,7 @@ const tallyFor = (recap: SongRecap, rung: string) =>
   recap.ladder.find((entry) => entry.rung === rung)?.count ?? -1;
 
 describe("a song danced all the way through", () => {
-  const view = viewOf(replayed("call-and-answer-606"));
+  const view = viewOf(replayed("call-and-answer-613"));
   const recap = recapOf(view);
 
   it("leads with the whole song and the rating it earned", () => {
@@ -148,7 +150,7 @@ describe("a song danced all the way through", () => {
   });
 
   it("reads the same for both dancers", () => {
-    expect(readSongRecap(viewOf(replayed("call-and-answer-606"), "follow"))).toEqual(recap);
+    expect(readSongRecap(viewOf(replayed("call-and-answer-613"), "follow"))).toEqual(recap);
   });
 
   it("counts the song-card bonuses that landed", () => {
@@ -243,7 +245,7 @@ describe("a game stored before the call", () => {
 
 describe("a published log the call tally no longer reads", () => {
   it("counts every call from the 8-counts themselves, log or no log", () => {
-    const view = viewOf(replayed("call-and-answer-606"));
+    const view = viewOf(replayed("call-and-answer-613"));
     const full = recapOf(view);
     // The worst a window can do: a long song, a reconnect, a release that trims the log.
     const recap = recapOf({ ...view, log: [] } satisfies PlayerSnapshot);
@@ -308,9 +310,10 @@ describe("a turn the couple reset", () => {
     state = applyOk(state, { type: "END_DANCE", role: "lead", callId: "call_007" });
     state = applyOk(state, { type: "END_LESSON", role: "lead" });
     state = applyOk(state, { type: "END_DANCE", role: "follow", callId: null });
-    expect(state.shared.connection).toBe(3);
+    const { initialConnection, call } = content.rules;
+    expect(state.shared.connection).toBe(initialConnection - call!.missConnectionCost);
     state = applyOk(state, { type: "UNDO_TURN", role: "follow" });
-    expect(state.shared.connection).toBe(4);
+    expect(state.shared.connection).toBe(initialConnection);
     state = applyOk(state, { type: "END_DANCE", role: "follow", callId: null });
     while (state.status === "playing") {
       const role = state.activeRole;

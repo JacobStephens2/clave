@@ -23,7 +23,8 @@ _Avoid_: streak, combo, multiplier, chain
 The position the couple is in, and the one play that changes it without a Move: taking
 the hold on an empty floor, or adjusting the hold on an established one, before any
 other card in the 8-count. Which of the two it was is recorded on the 8-count, as
-`hold: "taken" | "adjusted"`, so a hold is never read back as the basic.
+`hold: "taken" | "adjusted"`, so a hold is never read back as the basic. Only a hold taken on
+an empty floor spares an 8-count the cost of dancing no Move.
 _Avoid_: frame, grip; transition (a transition is the Position played _after_ a Move);
 "hold" for a held, staged, or paused card
 
@@ -45,6 +46,24 @@ A full song with Coco, a local bot playing the other seat. Both partners share
 Connection and Style. Coco decides one legal action at a time from its own
 PlayerSnapshot. The browser keeps the human's role with a separate resume envelope.
 Solo completions and records stay separate from games with another person.
+
+**Level**:
+A named difficulty a new game is created at: a short set of rule overrides (starting
+Connection, the cost of an 8-count with no Move, the cost of a dropped call) merged into the
+game's own content for its whole life. A level is content (`levels`, ids `lvl_###`), never a
+card.
+_Avoid_: mode, setting; "level" for a lesson's tier (Beginner, Intermediate, Advanced)
+
+**Coco's skill**:
+How carefully Coco weighs its choices in a solo dance: Learning, Social dancer or Expert. It
+changes only how Coco plays, never the rules, and is kept beside the resume envelope.
+_Avoid_: level, difficulty (a level changes the rules); "Social" alone, which is the level
+
+**Coco's notes**:
+What Coco says in a solo dance about the calls the human made: a line after an 8-count, and up
+to three at the end of the song. They weigh the human's own Snapshot, so they can never give
+away Coco's hand.
+_Avoid_: hint (a hint shows how to answer a standing call), advice, coaching
 
 **Room**:
 A two-device game the server holds under a room code, with one seat for the Lead and one for

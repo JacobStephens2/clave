@@ -90,7 +90,10 @@ describe("Llorarás song bonuses · rulebook §7", () => {
       ).toBe(true);
       const before = { ...state.shared };
       state = applyOk(state, { type: "END_DANCE", role: "lead", callId: null });
-      expect(state.shared.style - before.style).toBe(branch.effect.style);
+      // The Response card is met by answering a call, which also pays the call's own Style.
+      expect(state.shared.style - before.style).toBe(
+        branch.effect.style + state.turnDance.callStyle,
+      );
       expect(state.shared.connection - before.connection).toBe(branch.effect.connection);
     });
   }

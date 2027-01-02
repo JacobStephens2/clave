@@ -1,8 +1,14 @@
-import { rehydrateEnvelope, type ResumeEnvelope, type Role } from "@clave/engine";
+import { rehydrateEnvelope, type BotSkill, type ResumeEnvelope, type Role } from "@clave/engine";
+import { storedNotes, type CocoNotes } from "./coco-notes.js";
+import { isSkill } from "./preferences.js";
 
 interface SoloResume {
   role: Role;
   envelope: ResumeEnvelope;
+  /** Absent in an entry saved before Coco had skills. */
+  skill?: BotSkill;
+  /** Absent in an entry saved before Coco kept notes. */
+  notes?: CocoNotes;
 }
 
 interface DecodedResume<Entry> {
@@ -61,5 +67,13 @@ export const soloResume = browserResumeEntry<SoloResume>("clave.solo.v1", "solo"
   }
   const { role, envelope } = stored;
   if (role !== "lead" && role !== "follow") return null;
-  return { envelope, withEnvelope: (rehydrated) => ({ role, envelope: rehydrated }) };
+  return {
+    envelope,
+    withEnvelope: (rehydrated) => ({
+      role,
+      envelope: rehydrated,
+      ...("skill" in stored && isSkill(stored.skill) ? { skill: stored.skill } : {}),
+      ...("notes" in stored ? { notes: storedNotes(stored.notes) } : {}),
+    }),
+  };
 });

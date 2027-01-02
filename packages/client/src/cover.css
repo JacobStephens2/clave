@@ -397,3 +397,31 @@
     height: clamp(130px, 24svh, 260px);
   }
 }
+
+/* The level sits among the ways to play, not in a form of its own. */
+.level-choice {
+  padding: 2px 2px 4px;
+}
+.home .role-choice button {
+  padding: 4px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.choice-line {
+  grid-column: 1 / -1;
+  display: grid;
+  margin: 7px 0 0;
+  color: #d2d7ce;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.choice-line span {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.choice-line .current {
+  visibility: visible;
+}
+.solo-panel .role-choice {
+  margin-top: 12px;
+}

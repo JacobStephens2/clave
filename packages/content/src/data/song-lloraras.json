@@ -52,7 +52,7 @@
       "moment": "Horns",
       "title": "Make it count",
       "description": "+1 Style if your Move is worth 2+ Style",
-      "favouredCall": "call_002",
+      "favouredCall": "call_005",
       "bonuses": [
         {
           "condition": { "op": "moveStyleAtLeast", "value": 2 },

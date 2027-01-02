@@ -8,6 +8,7 @@ import {
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import storedV6Games from "../fixtures/stored-v6-envelopes.json" with { type: "json" };
+import storedV7Games from "../fixtures/stored-v7-envelopes.json" with { type: "json" };
 import { testSeed } from "./helpers.js";
 import {
   ENGINE_VERSION,
@@ -33,10 +34,15 @@ function stored(envelope: unknown): unknown {
   return JSON.parse(JSON.stringify(envelope));
 }
 
-// `steps` more actions on a game: both hands kept, then basic dances and finished lessons.
+// `steps` more actions on a game: both hands kept, then basic dances and finished lessons. Class
+// Night by default, where a basic is free and so any number of them can be danced.
 function played(
   steps: number,
-  envelope: ResumeEnvelope = createEnvelope({ seed: testSeed(11), gameId: "ROOM11" }),
+  envelope: ResumeEnvelope = createEnvelope({
+    seed: testSeed(11),
+    gameId: "ROOM11",
+    level: "lvl_001",
+  }),
 ): ResumeEnvelope {
   for (let step = 0; step < steps; step += 1) {
     const { state } = envelope;
@@ -466,7 +472,42 @@ describe("resume envelope", () => {
     expect(rehydrateEnvelope(stored(continued)).kind).toBe("resumed");
   });
 
-  describe("an envelope stored by the previous engine version", () => {
+  describe("an envelope stored by engine 7", () => {
+    // Genuine engine 7 envelopes: no `justLearned`, and neither newer field on the turn.
+    it.each(storedV7Games.map((game): [string, unknown] => [game.id, game.envelope]))(
+      "%s resumes on its own state and plays on",
+      (_id, envelope) => {
+        const old = envelope as ResumeEnvelope;
+        expect(old.engineVersion).toBe(7);
+        expect(old.state).not.toHaveProperty("justLearned");
+        const result = rehydrateEnvelope(stored(old));
+        expect(result.kind).toBe("upgraded");
+        expect(result.envelope.state).toMatchObject({
+          ...old.state,
+          engineVersion: ENGINE_VERSION,
+          justLearned: { lead: null, follow: null },
+        });
+        for (const role of roles)
+          expect(envelopeSnapshot(result.envelope, role)).toMatchObject({
+            status: "playing",
+            justLearned: { lead: null, follow: null },
+            rules: { awkwardConnectionCost: null, level: null },
+          });
+        const undone = applied(result.envelope, {
+          type: "UNDO_TURN",
+          role: old.state.activeRole,
+        });
+        const continued = played(6, undone);
+        expect(rehydrateEnvelope(stored(continued))).toEqual({
+          kind: "resumed",
+          envelope: continued,
+          detail: null,
+        });
+      },
+    );
+  });
+
+  describe("an envelope stored by engine 6", () => {
     // Genuine engine 6 envelopes: numeric seed, numeric shuffle state, engineVersion 6.
     it.each(storedV6Games.map((game): [string, unknown] => [game.id, game.envelope]))(
       "%s ends as Unresumable and rehydrates cleanly thereafter",

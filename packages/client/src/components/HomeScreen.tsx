@@ -1,51 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { FirstDance } from "./FirstDance.js";
 import { BotMark } from "./BotTurn.js";
+import { Choice } from "./Choice.js";
 import type { Role } from "@clave/engine";
+import { levels } from "../preferences.js";
 import { useAppStore } from "../store.js";
 import { MusicButton } from "./MusicPlayer.js";
 import { RulesButton } from "./RulesDialog.js";
 import { SoundEffectsButton } from "./SoundEffects.js";
 
-function RoleChoice({
-  value,
-  onChange,
-  legend,
-}: {
-  value: Role;
-  onChange: (role: Role) => void;
-  legend: string;
-}) {
-  const choose = (role: Role, target: HTMLElement) => {
-    onChange(role);
-    target.parentElement?.querySelector<HTMLElement>(`[data-role="${role}"]`)?.focus();
-  };
-  return (
-    <fieldset className="role-choice" role="radiogroup">
-      <legend>{legend}</legend>
-      {(["lead", "follow"] as const).map((role) => (
-        <button
-          key={role}
-          type="button"
-          role="radio"
-          aria-checked={value === role}
-          tabIndex={value === role ? 0 : -1}
-          data-role={role}
-          className={value === role ? "selected" : ""}
-          onClick={() => onChange(role)}
-          onKeyDown={(event) => {
-            if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
-              event.preventDefault();
-              choose(role === "lead" ? "follow" : "lead", event.currentTarget);
-            }
-          }}
-        >
-          {role === "lead" ? "Lead" : "Follow"}
-        </button>
-      ))}
-    </fieldset>
-  );
-}
+const ROLES = [
+  { id: "lead", name: "Lead" },
+  { id: "follow", name: "Follow" },
+] as const;
+
+const SKILLS = [
+  { id: "learning", name: "Learning", description: "I’m new to this. I’ll miss a step or two." },
+  { id: "social", name: "Social dancer", description: "I know the song, and I slip now and then." },
+  { id: "expert", name: "Expert", description: "I plan the whole song. Let’s shine." },
+] as const;
 
 export function HomeScreen() {
   const [createRole, setCreateRole] = useState<Role>("lead");
@@ -65,6 +38,10 @@ export function HomeScreen() {
     hasHotseatResume,
     hasOnlineResume,
     savedSoloRole,
+    nextLevel,
+    nextSkill,
+    chooseLevel,
+    chooseSkill,
     newSolo,
     resumeSolo,
     discardSolo,
@@ -195,6 +172,16 @@ export function HomeScreen() {
               </span>
               <span className="arrow">→</span>
             </button>
+            {levels.length > 0 && (
+              <div className="level-choice">
+                <Choice
+                  legend="Level for a new dance"
+                  options={levels}
+                  value={nextLevel}
+                  onChange={chooseLevel}
+                />
+              </div>
+            )}
             <button
               type="button"
               className="mode-card bot-mode"
@@ -263,6 +250,12 @@ export function HomeScreen() {
                     <p>
                       You share one score. Lead to open the floor, or Follow to let Coco go first.
                     </p>
+                    <Choice
+                      legend="Coco dances as"
+                      options={SKILLS}
+                      value={nextSkill}
+                      onChange={chooseSkill}
+                    />
                     <div>
                       <button type="button" className="button gold" onClick={() => newSolo("lead")}>
                         Play as Lead
@@ -279,7 +272,7 @@ export function HomeScreen() {
                 )}
               </div>
             )}
-            <button type="button" className="mode-card" onClick={newHotseat}>
+            <button type="button" className="mode-card" onClick={() => newHotseat()}>
               <svg viewBox="0 0 32 32" aria-hidden="true">
                 <rect x="9" y="3" width="15" height="26" rx="3" />
                 <path d="M14 25h5M5 10l-3 4 3 4m22-4 3 4-3 4" />
@@ -313,7 +306,12 @@ export function HomeScreen() {
               <div ref={activePanel} className="network-panel">
                 <div className="network-column">
                   <h3>Create a room</h3>
-                  <RoleChoice value={createRole} onChange={setCreateRole} legend="I’ll dance as" />
+                  <Choice
+                    legend="I’ll dance as"
+                    options={ROLES}
+                    value={createRole}
+                    onChange={setCreateRole}
+                  />
                   <button
                     type="button"
                     className="button gold full"
@@ -345,7 +343,12 @@ export function HomeScreen() {
                       required
                     />
                   </label>
-                  <RoleChoice value={joinRole} onChange={setJoinRole} legend="I’ll dance as" />
+                  <Choice
+                    legend="I’ll dance as"
+                    options={ROLES}
+                    value={joinRole}
+                    onChange={setJoinRole}
+                  />
                   <button ref={joinButton} type="submit" className="button cream full">
                     Join room
                   </button>

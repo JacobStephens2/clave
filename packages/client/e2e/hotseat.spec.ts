@@ -1,6 +1,7 @@
 import { content } from "@clave/content";
+import { createEnvelope } from "@clave/engine";
 import { expect, test, type Page } from "@playwright/test";
-import { OPENING_DEAL_SEED, keepCompletionLocal, seedDeal } from "./game-states.js";
+import { OPENING_DEAL_SEED, keepCompletionLocal, seedDeal, seedHotseat } from "./game-states.js";
 import { testSeed } from "../tests/test-seed.js";
 
 async function acceptPass(page: Page, role: "Lead" | "Follow") {
@@ -35,19 +36,29 @@ async function finishSetup(page: Page) {
 
 /**
  * The deal that gives the Lead a Move from Open and a Move from Closed: the opening deal
- * with Follow Left Turn in place of the Flourish, so neither opening is the only one.
+ * with Lead Left Turn in place of the Flourish, so neither opening is the only one.
  */
-const BOTH_OPENINGS = testSeed(32);
+const BOTH_OPENINGS = testSeed(41);
 
 /** The deal whose first hand card is the deck's longest name, "Cross Body Lead — Closed". */
-const LONGEST_CARD_NAME = testSeed(28);
+const LONGEST_CARD_NAME = testSeed(49);
 
-/** Plays to the Lead's second 8-count, after the Follow's stumble cleared the floor. */
+/**
+ * Plays the opening deal to the Lead's second 8-count, after the Follow's stumble cleared the
+ * floor. The Lead dances first: a basic and then a stumble would spend all the Connection.
+ */
 async function reachEmptyFloor(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: /Pass & play/ }).click();
   await finishSetup(page);
-  await finishBasicTurn(page);
+  await stageOpeningPosition(page);
+  const detail = await openCardDetail(
+    page,
+    page.locator(".hand-scroll .dance-card.move.playable").first(),
+  );
+  await detail.getByRole("button", { name: "Dance move" }).click();
+  await endDance(page).click();
+  await page.getByRole("button", { name: "Finish turn · discard hand" }).click();
   await acceptPass(page, "Follow");
   await stumble(page).click();
   await page.getByRole("button", { name: "Finish turn · discard hand" }).click();
@@ -328,8 +339,13 @@ test("plays a complete sixteen-count hot-seat game", async ({ page }) => {
   // animation on a phone profile, where the default budget is 30.
   test.slow();
   await keepCompletionLocal(page);
+  // Class Night, the level where a song can be danced entirely on the basic.
+  await seedHotseat(
+    page,
+    createEnvelope({ seed: OPENING_DEAL_SEED, gameId: "class-night", level: "lvl_001" }),
+  );
   await page.goto("/");
-  await page.getByRole("button", { name: /Pass & play/ }).click();
+  await page.getByRole("button", { name: "Resume" }).click();
   await finishSetup(page);
 
   for (let count = 1; count <= 16; count += 1) {
@@ -347,6 +363,10 @@ test("plays a complete sixteen-count hot-seat game", async ({ page }) => {
   await expect(page.getByRole("region", { name: /Phrase choreography/ })).toBeVisible();
   const score = await page.locator(".final-score span").innerText();
   await page.getByRole("button", { name: "Dance again" }).click();
+  await acceptPass(page, "Lead");
+  // Best scores are kept for each level, so read this one back on another Class Night dance.
+  await page.goto("/");
+  await page.getByRole("button", { name: "Resume" }).click();
   await acceptPass(page, "Lead");
   await expect(page.locator(".goals .score-record")).toContainText(
     `Best on this device · ${score}`,
@@ -370,10 +390,10 @@ test("keeps result-screen card details modal and returns focus to the choreograp
   await endDance(page).click();
   await page.getByRole("button", { name: "Finish turn · discard hand" }).click();
 
-  for (const [index, role] of (["Follow", "Lead", "Follow"] as const).entries()) {
+  for (const [index, role] of (["Follow", "Lead"] as const).entries()) {
     await acceptPass(page, role);
     await stumble(page).click();
-    if (index < 2) await page.getByRole("button", { name: "Finish turn · discard hand" }).click();
+    if (index < 1) await page.getByRole("button", { name: "Finish turn · discard hand" }).click();
   }
 
   await expect(page.getByRole("heading", { name: "The dance ends here" })).toBeVisible();
@@ -566,14 +586,7 @@ test("lets the Lead choose the first Position before its matching Move", async (
 test("stages Position then matching Move when a stumble empties the floor", async ({ page }) => {
   await page.setViewportSize({ width: 1482, height: 1139 });
   await seedDeal(page, OPENING_DEAL_SEED);
-  await page.goto("/");
-  await page.getByRole("button", { name: /Pass & play/ }).click();
-  await finishSetup(page);
-  await finishBasicTurn(page);
-  await acceptPass(page, "Follow");
-  await stumble(page).click();
-  await page.getByRole("button", { name: "Finish turn · discard hand" }).click();
-  await acceptPass(page, "Lead");
+  await reachEmptyFloor(page);
 
   const floor = page.getByRole("region", {
     name: "Current dance state and card drop area",
@@ -729,7 +742,9 @@ test("shows each score change, a landed song bonus, and a recap at the handoff",
   await expect(handoff).toBeVisible();
   await expect(handoff.getByText(`Lead danced ${moveName}`)).toBeVisible();
   await expect(handoff.getByText("Up next · 02 of 16")).toBeVisible();
-  await expect(handoff.getByText(`Style ${moveStyle} · Connection 5`)).toBeVisible();
+  await expect(
+    handoff.getByText(`Style ${moveStyle} · Connection ${content.rules.initialConnection + 1}`),
+  ).toBeVisible();
 });
 
 test("keeps keyboard focus inside each overlay and returns it after", async ({ page }) => {
@@ -1030,14 +1045,18 @@ test("keeps the just-played Move readable on a short desktop floor", async ({ pa
 
   const floorMove = page.locator('[data-slot="move"] .dance-card.full-artwork');
   await expect(page.getByText(`Just played: ${moveName}`, { exact: true })).toBeVisible();
-  const cardBox = await floorMove.boundingBox();
-  const nameBox = await floorMove.locator("h4").boundingBox();
-  expect(cardBox).not.toBeNull();
-  expect(nameBox).not.toBeNull();
-  expect(cardBox!.width).toBeGreaterThanOrEqual(160);
-  expect(cardBox!.height).toBeGreaterThanOrEqual(48);
-  expect(nameBox!.x).toBeGreaterThanOrEqual(cardBox!.x);
-  expect(nameBox!.x + nameBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
-  expect(nameBox!.y).toBeGreaterThanOrEqual(cardBox!.y);
-  expect(nameBox!.y + nameBox!.height).toBeLessThanOrEqual(cardBox!.y + cardBox!.height);
+  // Both boxes in one reading: the card is still landing, and moves between two.
+  const [cardBox, nameBox] = await floorMove.evaluate((card) => {
+    const box = (element: Element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    };
+    return [box(card), box(card.querySelector("h4")!)] as const;
+  });
+  expect(cardBox.width).toBeGreaterThanOrEqual(160);
+  expect(cardBox.height).toBeGreaterThanOrEqual(48);
+  expect(nameBox.x).toBeGreaterThanOrEqual(cardBox.x);
+  expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+  expect(nameBox.y).toBeGreaterThanOrEqual(cardBox.y);
+  expect(nameBox.y + nameBox.height).toBeLessThanOrEqual(cardBox.y + cardBox.height);
 });

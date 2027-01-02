@@ -26,7 +26,7 @@ describe("dancing · rulebook §6", () => {
       role: "lead",
       flourishInstanceId: flourish!.instanceId,
     });
-    expect(state.shared.style).toBe(3);
+    expect(state.shared.style).toBe(4);
     expect(state.table.position?.cardId).toBe("pos_001");
     expect(state.phrase.flourishedBy.lead).toBe(true);
     state = applyOk(state, { type: "END_DANCE", role: "lead", callId: null });
@@ -43,7 +43,7 @@ describe("dancing · rulebook §6", () => {
         fromPosition: "Closed",
         endingPosition: "Open",
         rung: "clean",
-        styleGained: 3,
+        styleGained: 4,
         afinqueAfter: 0,
         callMade: null,
         callOutcome: null,
@@ -86,7 +86,9 @@ describe("dancing · rulebook §6", () => {
   it("lets a stumble proceed to lessons unless Connection reaches zero", () => {
     let state = readyGame();
     state = applyOk(state, { type: "STUMBLE", role: "lead", recoveryInstanceId: null });
-    expect(state.shared.connection).toBe(2);
+    expect(state.shared.connection).toBe(
+      content.rules.initialConnection - content.rules.stumble.defaultConnectionCost,
+    );
     expect(state.phase).toBe("lesson");
     expect(state.status).toBe("playing");
     expect(state.players.lead.money).toBe(1);
@@ -142,7 +144,7 @@ describe("dancing · rulebook §6", () => {
       role: "lead",
       recoveryInstanceId: recovery.instanceId,
     });
-    expect(state.shared.connection).toBe(4);
+    expect(state.shared.connection).toBe(content.rules.initialConnection);
     expect(state.players.lead.discardPile.some((entry) => entry.cardId === "rec_002")).toBe(true);
   });
 });

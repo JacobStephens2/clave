@@ -1,4 +1,4 @@
-import { content, contentBytes, contentHash, hashCanonical } from "@clave/content";
+import { contentForLevel, hashCanonical, type ContentSet } from "@clave/content";
 import { writeFileSync } from "node:fs";
 import {
   ENGINE_VERSION,
@@ -13,17 +13,19 @@ import {
 type Strategy =
   "basic" | "stumble-heavy" | "connection-loss" | "maximum-lessons" | "call-and-answer";
 
-function commit(state: GameState, action: GameAction): GameState {
+function commit(state: GameState, action: GameAction, content: ContentSet): GameState {
   const result = applyAction(state, action, content);
   if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
   return result.state;
 }
 
-function run(label: number, strategy: Strategy) {
+/** A whole game at `level`, or at the default one, where a song of basics loses the dance. */
+function run(label: number, strategy: Strategy, level?: string) {
+  const { content, contentBytes, contentHash } = contentForLevel(level);
   let state = createGame({ seed: testSeed(label), content, contentHash });
   const actions: GameAction[] = [];
   const take = (action: GameAction) => {
-    state = commit(state, action);
+    state = commit(state, action, content);
     actions.push(action);
   };
   /** The first legal action of `type`, which is this fixture's only source of choice. */
@@ -74,7 +76,7 @@ function run(label: number, strategy: Strategy) {
     }
     // Bold while the Connection can take a dropped call, and "any Move" when it cannot.
     const wanted =
-      state.shared.connection > 2
+      state.shared.connection > (content.rules.call?.missConnectionCost ?? 0) + 1
         ? (content.song.cards[state.songIndex]?.favouredCall ?? null)
         : "call_001";
     const call = legalActions(state, role, content).find(
@@ -130,12 +132,12 @@ const testSeed = (label: number): string => label.toString(16).padStart(64, "0")
 
 const output = `${JSON.stringify(
   [
-    run(101, "basic"),
+    run(101, "basic", "lvl_001"),
     run(202, "basic"),
-    run(303, "stumble-heavy"),
+    run(303, "stumble-heavy", "lvl_001"),
     run(404, "connection-loss"),
-    run(505, "maximum-lessons"),
-    run(606, "call-and-answer"),
+    run(505, "maximum-lessons", "lvl_001"),
+    run(613, "call-and-answer"),
   ],
   null,
   2,

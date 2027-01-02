@@ -7,7 +7,7 @@ import {
   SongIdSchema,
 } from "@clave/content";
 
-export const ENGINE_VERSION = 7;
+export const ENGINE_VERSION = 8;
 export const RoleSchema = z.enum(["lead", "follow"]);
 export type Role = z.infer<typeof RoleSchema>;
 
@@ -98,6 +98,8 @@ export const TurnDanceSchema = z.object({
   // The Position card played before anything was danced, which gives up the song card's bonus.
   hold: HoldSchema.nullable().default(null),
   rung: RungSchema.default("pending"),
+  // The lesson this turn put on top of the draw pile, so the hand it ends by drawing holds it.
+  lessonOnTop: CardIdSchema.nullable().default(null),
 });
 export type TurnDance = z.infer<typeof TurnDanceSchema>;
 
@@ -207,6 +209,15 @@ export const LogEntrySchema = z.object({
 });
 export type LogEntry = z.infer<typeof LogEntrySchema>;
 
+/**
+ * The lesson each player drew into their hand as their latest turn ended, or null. A purchase is
+ * public, so this is too. Defaulted: a state stored before engine 8 does not say.
+ */
+export const JustLearnedSchema = z.object({
+  lead: CardIdSchema.nullable(),
+  follow: CardIdSchema.nullable(),
+});
+
 export const GameStateSchema = z.object({
   engineVersion: z.number().int().positive(),
   contentHash: z.string().regex(/^[a-f0-9]{64}$/),
@@ -232,6 +243,7 @@ export const GameStateSchema = z.object({
   turnDance: TurnDanceSchema,
   signal: SignalSchema,
   call: StandingCallSchema.default(null),
+  justLearned: JustLearnedSchema.default({ lead: null, follow: null }),
   log: z.array(LogEntrySchema),
   checkpoint: TurnCheckpointSchema.nullable(),
   finalScore: z.number().int().nonnegative().nullable(),

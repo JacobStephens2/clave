@@ -1,7 +1,28 @@
 {
   "version": 1,
+  "defaultLevel": "lvl_002",
+  "levels": [
+    {
+      "id": "lvl_001",
+      "name": "Class Night",
+      "description": "Learn the songs. The floor forgives you.",
+      "rules": { "initialConnection": 4, "awkwardConnectionCost": 0, "missConnectionCost": 1 }
+    },
+    {
+      "id": "lvl_002",
+      "name": "Social",
+      "description": "The floor as it is: an 8-count with no Move costs Connection.",
+      "rules": {}
+    },
+    {
+      "id": "lvl_003",
+      "name": "Showcase",
+      "description": "Every quiet 8-count costs twice.",
+      "rules": { "awkwardConnectionCost": 2 }
+    }
+  ],
   "rules": {
-    "initialConnection": 4,
+    "initialConnection": 3,
     "maximumConnection": 10,
     "initialStyle": 0,
     "startingMoney": 0,
@@ -9,10 +30,12 @@
     "handSize": 4,
     "danceLimits": { "positions": 2, "moves": 1, "flourishes": 1 },
     "stumble": { "defaultConnectionCost": 2 },
+    "awkwardConnectionCost": 1,
+    "awkwardFreeWhenHoldTaken": true,
     "lessonCosts": { "beginner": 1, "intermediate": 2, "advanced": 3 },
     "phraseBonuses": {
       "clean": 3,
-      "varietyPerExtraPosition": 1,
+      "varietyPerExtraPosition": 2,
       "sharedFlair": 2,
       "poseFinish": 4
     },
@@ -23,34 +46,34 @@
         "description": "You survived, and that's salsa too."
       },
       {
-        "minimum": 36,
+        "minimum": 38,
         "name": "Social Dancers",
         "description": "The floor is starting to feel like home."
       },
       {
-        "minimum": 50,
+        "minimum": 54,
         "name": "Regulars of the Social",
         "description": "People know to make room when you arrive."
       },
       {
-        "minimum": 60,
+        "minimum": 64,
         "name": "Crowd Favorites",
         "description": "The room felt every break with you."
       },
       {
-        "minimum": 70,
+        "minimum": 75,
         "name": "Festival Performers",
         "description": "A polished, fearless partnership."
       },
       {
-        "minimum": 82,
+        "minimum": 87,
         "name": "Soneros of the Floor",
         "description": "You didn't follow the song. You spoke with it."
       }
     ],
     "lessonToDrawTop": { "beginner": false, "intermediate": true, "advanced": true },
     "call": {
-      "missConnectionCost": 1,
+      "missConnectionCost": 2,
       "inPocketStyle": 1,
       "afinqueBonus": [0, 0, 1, 1, 2],
       "resetAfinqueAtPhraseEnd": true,
@@ -59,28 +82,28 @@
           "id": "call_001",
           "name": "Stay with me",
           "ask": "dance a Move — any Move",
-          "style": 0,
+          "style": 1,
           "condition": { "op": "moveStyleAtLeast", "value": 0 }
         },
         {
           "id": "call_002",
           "name": "Open it up",
           "ask": "dance your Move from Open or Half-Open",
-          "style": 1,
+          "style": 2,
           "condition": { "op": "moveFrom", "positions": ["Open", "Half-Open"] }
         },
         {
           "id": "call_003",
           "name": "Change the room",
           "ask": "change the position during your 8-count",
-          "style": 3,
+          "style": 5,
           "condition": { "op": "positionChanged" }
         },
         {
           "id": "call_004",
           "name": "Echo me",
           "ask": "dance a Move I have already danced this phrase",
-          "style": 2,
+          "style": 5,
           "condition": { "op": "partnerPlayedMovePhrase" }
         },
         {
@@ -94,14 +117,14 @@
           "id": "call_006",
           "name": "Style it",
           "ask": "include a Flourish",
-          "style": 4,
+          "style": 5,
           "condition": { "op": "flourishPlayed" }
         },
         {
           "id": "call_007",
           "name": "Show me something",
           "ask": "dance a Move worth 3 Style or more",
-          "style": 8,
+          "style": 4,
           "condition": { "op": "moveStyleAtLeast", "value": 3 }
         }
       ]
@@ -134,7 +157,8 @@
       "name": "Half-Closed Position",
       "tier": "I",
       "type": "position",
-      "position": "Half-Closed"
+      "position": "Half-Closed",
+      "moveStyle": 4
     },
     {
       "id": "mov_001",
@@ -222,7 +246,7 @@
       "tier": "I",
       "type": "move",
       "positions": ["Open", "Half-Open"],
-      "style": 2
+      "style": 3
     },
     {
       "id": "mov_011",
@@ -230,7 +254,7 @@
       "tier": "A",
       "type": "move",
       "positions": ["Open", "Half-Open"],
-      "style": 4
+      "style": 5
     },
     {
       "id": "mov_012",
@@ -238,7 +262,7 @@
       "tier": "A",
       "type": "move",
       "positions": ["Open", "Half-Open"],
-      "style": 4
+      "style": 5
     },
     {
       "id": "flo_001",
@@ -246,7 +270,7 @@
       "tier": "I",
       "type": "flourish",
       "positions": "any",
-      "style": 1,
+      "style": 2,
       "pose": false
     },
     {
@@ -255,7 +279,7 @@
       "tier": "I",
       "type": "flourish",
       "positions": "any",
-      "style": 1,
+      "style": 2,
       "pose": false
     },
     {
@@ -272,8 +296,8 @@
       "name": "Dip",
       "tier": "A",
       "type": "flourish",
-      "positions": ["Closed"],
-      "style": 3,
+      "positions": "any",
+      "style": 4,
       "pose": true
     },
     {
@@ -299,10 +323,21 @@
       { "cardId": "pos_001", "count": 2 },
       { "cardId": "pos_002", "count": 1 },
       { "cardId": "mov_001", "count": 1 },
-      { "cardId": "mov_002", "count": 1 },
       { "cardId": "mov_003", "count": 1 },
+      { "cardId": "mov_004", "count": 1 },
       { "cardId": "mov_013", "count": 1 },
-      { "cardId": "flo_003", "count": 1 }
+      { "cardId": "flo_003", "count": 1 },
+      { "cardId": "rec_001", "count": 1 }
+    ],
+    "starterFollow": [
+      { "cardId": "pos_001", "count": 2 },
+      { "cardId": "pos_002", "count": 1 },
+      { "cardId": "mov_001", "count": 1 },
+      { "cardId": "mov_002", "count": 1 },
+      { "cardId": "mov_006", "count": 1 },
+      { "cardId": "mov_005", "count": 1 },
+      { "cardId": "flo_003", "count": 1 },
+      { "cardId": "rec_002", "count": 1 }
     ],
     "beginnerSupply": [
       "pos_001",
@@ -327,12 +362,12 @@
       { "cardId": "mov_010", "count": 2 },
       { "cardId": "flo_001", "count": 2 },
       { "cardId": "flo_002", "count": 2 },
-      { "cardId": "rec_002", "count": 2 }
+      { "cardId": "rec_002", "count": 2 },
+      { "cardId": "flo_004", "count": 2 }
     ],
     "advanced": [
       { "cardId": "mov_011", "count": 2 },
-      { "cardId": "mov_012", "count": 2 },
-      { "cardId": "flo_004", "count": 2 }
+      { "cardId": "mov_012", "count": 2 }
     ],
     "full": {
       "lead": [

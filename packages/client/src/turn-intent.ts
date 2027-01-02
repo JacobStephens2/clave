@@ -111,6 +111,8 @@ export interface CallPicker {
    * the banner. Set only while a call stands unmet over the player holding the sheet.
    */
   readonly price: string | null;
+  /** What ending the 8-count here costs for having no Move in it. */
+  readonly quiet: string | null;
   /** Why no call can be made right now. Set only when there are no options. */
   readonly closed: string | null;
 }
@@ -122,6 +124,11 @@ export interface DanceTelling {
   /** One short line that stays on screen at phone widths, where the instruction is hidden. */
   readonly note: string | null;
   readonly openingGuide: string | null;
+  /**
+   * The cost of dancing the basic, when the Connection the song card pays hides it: the end
+   * control prints the net of the two, which can come to nothing.
+   */
+  readonly quietNote: string | null;
   readonly picker: CallPicker | null;
   readonly controls: DanceControls;
 }
@@ -538,9 +545,13 @@ function outsFor(view: PlayerSnapshot): string[] {
 function instructionFor(view: PlayerSnapshot, moment: StepMoment): string | null {
   if (moment === "hold") {
     const floor = floorPosition(view);
+    const free =
+      view.rules.awkwardFreeWhenHoldTaken && view.rules.awkwardConnectionCost !== null
+        ? " Unlike the basic, it costs no Connection."
+        : "";
     return floor
       ? `No Move in your hand includes ${floor}. A Position alone adjusts the hold: that gives up the song bonus, and you can still call.`
-      : "No Move in your hand pairs with a Position. One Position alone takes the hold: that gives up the song bonus, and leaves a floor to call from.";
+      : `No Move in your hand pairs with a Position. One Position alone takes the hold: that gives up the song bonus, and leaves a floor to call from.${free}`;
   }
   if (moment === "move") {
     const floor = floorPosition(view);
@@ -560,7 +571,7 @@ function instructionFor(view: PlayerSnapshot, moment: StepMoment): string | null
   }
   if (view.turn.moveCardId === null)
     return moment === "finish"
-      ? "No pair to open with. Dance the basic to keep your Connection and draw a fresh hand."
+      ? "No pair to open with. Dance the basic and draw a fresh hand."
       : null;
   switch (afterMove(view)) {
     case "both":
@@ -581,6 +592,25 @@ function noteFor(view: PlayerSnapshot): string | null {
     : null;
 }
 
+/** The extra Style a Move earns for being danced from this Position card. */
+export function positionStyle(card: CardView["card"] | undefined): number {
+  return card?.type === "position" ? (card.moveStyle ?? 0) : 0;
+}
+
+/** The Connection that ending here costs for want of a Move: a call left standing prices itself. */
+function quietCost(view: PlayerSnapshot): number {
+  const tookHold = view.rules.awkwardFreeWhenHoldTaken && view.turn.hold === "taken";
+  const spared =
+    tookHold || view.turn.moveCardId !== null || view.turn.callCovered || view.call !== null;
+  return spared ? 0 : (view.rules.awkwardConnectionCost ?? 0);
+}
+
+function quietNote(view: PlayerSnapshot): string | null {
+  const cost = quietCost(view);
+  const back = view.turn.songBonus?.connection ?? 0;
+  return cost > 0 && back > 0 ? `No Move: −${cost} Connection. The song gives +${back}.` : null;
+}
+
 function openingGuide(view: PlayerSnapshot, stagedCard: CardView | null): string | null {
   const opening = openingActions(view).find(
     (action) => !stagedCard || action.positionInstanceId === stagedCard.instanceId,
@@ -590,9 +620,10 @@ function openingGuide(view: PlayerSnapshot, stagedCard: CardView | null): string
   const position = hand.find((entry) => entry.instanceId === opening.positionInstanceId)?.card;
   const move = hand.find((entry) => entry.instanceId === opening.moveInstanceId)?.card;
   if (!position || move?.type !== "move") return null;
+  const style = move.style + positionStyle(position);
   return stagedCard
-    ? `${position.name} is staged. Play ${move.name} for +${move.style} Style.`
-    : `Try ${position.name} → ${move.name} for +${move.style} Style.`;
+    ? `${position.name} is staged. Play ${move.name} for +${style} Style.`
+    : `Try ${position.name} → ${move.name} for +${style} Style.`;
 }
 
 const COVER_NOTE = "Keeps your Connection and the clean phrase. The afinque chain starts over.";
@@ -748,6 +779,7 @@ function callPicker(view: PlayerSnapshot): CallPicker | null {
     // The sheet covers the banner, so the standing call's price is reprinted inside it: both
     // ways out of an 8-count with a call unmet name the same cost.
     price: standingPrice(view),
+    quiet: quietCost(view) > 0 ? `No Move this 8-count: −${quietCost(view)} Connection.` : null,
     closed: closed?.reason ?? null,
   };
 }
@@ -965,6 +997,7 @@ export function readDanceStep(
             instruction: instructionFor(view, moment),
             note: noteFor(view),
             openingGuide: openingGuide(view, stagedCard),
+            quietNote: quietNote(view),
             picker: moment === "staged" ? null : callPicker(view),
             controls: danceControls(view, moment === "staged" ? reconciled.stagedPositionId : null),
           },

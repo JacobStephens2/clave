@@ -8,7 +8,11 @@ function rulesText(card: DanceCardDefinition): string {
     case "move":
       return `Dance it from ${alternatives(card.positions)}: the floor Position must match. Earns ${card.style} Style.`;
     case "position":
-      return `Right after your Move, transition the couple to ${card.position}. On an empty floor, open with it and a Move that dances from ${card.position}.`;
+      return `Right after your Move, transition the couple to ${card.position}. On an empty floor, open with it and a Move that dances from ${card.position}.${
+        card.moveStyle
+          ? ` A Move danced from ${card.position} earns ${card.moveStyle} more Style.`
+          : ""
+      }`;
     case "flourish": {
       const from =
         card.positions === "any"
@@ -34,7 +38,12 @@ function cardDetails(card: DanceCardDefinition): {
 } {
   switch (card.type) {
     case "position":
-      return { type: "Position", detail: card.position, requirement: card.position, style: null };
+      return {
+        type: "Position",
+        detail: card.moveStyle ? `Moves from here: +${card.moveStyle} Style` : card.position,
+        requirement: card.position,
+        style: null,
+      };
     case "move":
       return {
         type: "Move",
@@ -108,7 +117,7 @@ export function DanceCard({
       tabIndex={onInspect ? 0 : undefined}
       aria-label={
         onInspect
-          ? `${card.name}, ${details.type}, ${details.requirement}${details.style === null ? "" : `, +${details.style} Style`}. Open card details.`
+          ? `${card.name}, ${details.type}, ${details.requirement}${details.style === null ? "" : `, +${details.style} Style`}${card.type === "position" && card.moveStyle ? `, ${details.detail}` : ""}. Open card details.`
           : undefined
       }
       aria-describedby={unavailableReasonId}

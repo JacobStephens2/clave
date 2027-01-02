@@ -117,6 +117,7 @@ export function CallSheet({
         {picker.givesUp && <p className="call-sheet-trade">{picker.givesUp}</p>}
         {/* The sheet covers the banner: the standing call's price is named here too. */}
         {picker.price && <p className="call-sheet-price">{picker.price}</p>}
+        {picker.quiet && <p className="call-sheet-price">{picker.quiet}</p>}
         <ul className="call-option-list">
           {picker.options.map((option, index) => (
             <li key={option.callId}>

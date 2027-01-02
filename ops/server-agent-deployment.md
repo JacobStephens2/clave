@@ -203,7 +203,7 @@ for scheme in http https; do
     --header 'Sec-WebSocket-Version: 13' \
     --header 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
     --output /dev/null \
-    "$scheme://clave.dance/ws?code=FAUX&role=lead&token=$token&engineVersion=7" \
+    "$scheme://clave.dance/ws?code=FAUX&role=lead&token=$token&engineVersion=8" \
     || [[ $? == 28 ]]
 done
 for attempt in {1..10}; do

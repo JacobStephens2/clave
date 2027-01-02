@@ -20,7 +20,8 @@ engine + hot-seat and two-device play). The governing build plan is
 - Deterministic, seedable RNG only; no wall-clock and no unseeded randomness in
   the engine.
 - Card and content IDs follow `<type>_<###>`: `pos_`, `mov_`, `flo_`, `rec_`,
-  `song_`, and `call_` (a call is a clause in `rules.call.options`, not a card).
+  `song_`, `call_` (a call is a clause in `rules.call.options`, not a card), and
+  `lvl_` (a level is an entry in `levels`, not a card).
 - Rules ambiguities are resolved as rulings appended to `docs/rules/decisions.md`
   (with the rulebook amended in the same commit) — never silently decided in code.
 

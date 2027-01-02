@@ -14,18 +14,20 @@ partner" copies never run out. The copy counts below define the physical prototy
 
 ## Positions
 
-Positions have no Style value; they set the state that Move tags match against. Open
+Positions have no Style value of their own; they set the state that Move tags match
+against. One pays the Move danced from it: a Move danced from **Half-Closed** earns 4 more
+Style (`moveStyle`), which is not part of the Move's printed Style. Open
 means a two-hand facing hold, Half-Open a one-hand facing hold, Closed a full partner
 frame, and Half-Closed a one-sided frame. These are exact game states: a move lists
 every state from which it can plausibly begin, including any re-grip or release that
 happens inside its 8-count.
 
-| ID      | Name                 | Tier |
-| ------- | -------------------- | ---- |
-| pos_001 | Open Position        | B    |
-| pos_002 | Closed Position      | B    |
-| pos_003 | Half-Open Position   | I    |
-| pos_004 | Half-Closed Position | I    |
+| ID      | Name                 | Tier | Moves danced from it |
+| ------- | -------------------- | ---- | -------------------- |
+| pos_001 | Open Position        | B    | —                    |
+| pos_002 | Closed Position      | B    | —                    |
+| pos_003 | Half-Open Position   | I    | —                    |
+| pos_004 | Half-Closed Position | I    | +4 Style             |
 
 ## Moves
 
@@ -41,9 +43,9 @@ happens inside its 8-count.
 | mov_007 | Cross Body Lead — Inside Turn  | I    | Open, Closed, Half-Open, Half-Closed | 3     |
 | mov_008 | Cross Body Lead — Outside Turn | I    | Open, Closed, Half-Open, Half-Closed | 3     |
 | mov_009 | New York Walk                  | I    | Open, Half-Open                      | 3     |
-| mov_010 | Change of Place (Enchufla)     | I    | Open, Half-Open                      | 2     |
-| mov_011 | Sombrero                       | A    | Open, Half-Open                      | 4     |
-| mov_012 | Follow Double Turn             | A    | Open, Half-Open                      | 4     |
+| mov_010 | Change of Place (Enchufla)     | I    | Open, Half-Open                      | 3     |
+| mov_011 | Sombrero                       | A    | Open, Half-Open                      | 5     |
+| mov_012 | Follow Double Turn             | A    | Open, Half-Open                      | 5     |
 
 ## Flourishes
 
@@ -52,15 +54,16 @@ danced from. v1 has no flourish state tracking (no free-hand checks).
 
 | ID      | Name                  | Tier | Position tags   | Style | Notes    |
 | ------- | --------------------- | ---- | --------------- | ----- | -------- |
-| flo_001 | Arm Overhead (Lead)   | I    | any             | 1     |          |
-| flo_002 | Arm Overhead (Follow) | I    | any             | 1     |          |
+| flo_001 | Arm Overhead (Lead)   | I    | any             | 2     |          |
+| flo_002 | Arm Overhead (Follow) | I    | any             | 2     |          |
 | flo_003 | Hand Twist            | B    | Open, Half-Open | 1     |          |
-| flo_004 | Dip                   | A    | Closed          | 3     | **Pose** |
+| flo_004 | Dip                   | A    | any             | 4     | **Pose** |
 | flo_005 | Ponche                | B    | any             | 0     | **Pose** |
 
 Ponche scores no Style of its own: it is the phrase-ending accent, and it is there to
 make an 8-count a Pose for the pose finish bonus and song card 16. See the 2026-10-23
-ruling for its basis and why its Style is 0.
+ruling for its basis and why its Style is 0. Dip is taught in the Intermediate lessons,
+though its card keeps the Advanced tier.
 
 ## Recovery
 
@@ -73,21 +76,26 @@ Played from hand when you stumble; they replace the normal −2 Connection cost.
 
 ## Decks & Supplies
 
-### Starter deck (one per player, lessons game)
+### Starter decks (lessons game)
 
-| Card                      | Copies |
-| ------------------------- | ------ |
-| pos_001 Open Position     | 2      |
-| pos_002 Closed Position   | 1      |
-| mov_001 Follow Right Turn | 1      |
-| mov_002 Follow Left Turn  | 1      |
-| mov_003 Lead Right Turn   | 1      |
-| mov_013 CBL — Closed      | 1      |
-| flo_003 Hand Twist        | 1      |
+9 cards each. The two differ by role, and share five cards.
 
-Hand Twist replaced Lead Left Turn here on 2026-10-23 so that both players can
-flourish from the first 8-count; Lead Left Turn remains a $1 Beginner lesson. The
-variant full decks below are unchanged.
+| Card                       | Lead | Follow |
+| -------------------------- | ---- | ------ |
+| pos_001 Open Position      | 2    | 2      |
+| pos_002 Closed Position    | 1    | 1      |
+| mov_001 Follow Right Turn  | 1    | 1      |
+| mov_002 Follow Left Turn   | —    | 1      |
+| mov_003 Lead Right Turn    | 1    | —      |
+| mov_004 Lead Left Turn     | 1    | —      |
+| mov_005 CBL — Open         | —    | 1      |
+| mov_013 CBL — Closed       | 1    | —      |
+| mov_006 Hesitation         | —    | 1      |
+| flo_003 Hand Twist         | 1    | 1      |
+| rec_001 Return to Basic    | 1    | —      |
+| rec_002 Reconnect          | —    | 1      |
+
+The variant full decks below are unchanged.
 
 ### Beginner supply (always available, $1)
 
@@ -116,8 +124,9 @@ variant full decks below are unchanged.
 | flo_001 Arm Overhead (Lead)   | 2      |
 | flo_002 Arm Overhead (Follow) | 2      |
 | rec_002 Reconnect             | 2      |
+| flo_004 Dip                   | 2      |
 
-20 cards.
+22 cards.
 
 ### Advanced lessons deck (shuffled; display of 2; $3; montuno only)
 
@@ -125,9 +134,8 @@ variant full decks below are unchanged.
 | -------------------------- | ------ |
 | mov_011 Sombrero           | 2      |
 | mov_012 Follow Double Turn | 2      |
-| flo_004 Dip                | 2      |
 
-6 cards.
+4 cards.
 
 ## Song Deck — Llorarás (Oscar D'León)
 
@@ -139,14 +147,14 @@ making a call or adjusting the hold gives it up (rulebook 7.1).
 The ★ column is the card's **favoured call**: make that call on that 8-count and have
 it answered, and the couple scores +1 Style on top. Counts 8 and 16 print none, because
 no call may be made on the last 8-count of a phrase. Every favoured call on counts 1–7
-must be answerable from the starter deck; a content test enforces it.
+must be answerable from both starter decks; a content test enforces it.
 
 | ID       | #  | Section          | Title            | Bonus                                                                       | ★ Favoured call   |
 | -------- | -- | ---------------- | ---------------- | --------------------------------------------------------------------------- | ----------------- |
 | song_001 | 1  | Cuerpo · Verse 1 | Settle in        | +1 Connection if you play a Move worth 2 Style or less                      | Stay with me      |
 | song_002 | 2  | Cuerpo · Verse 1 | Open invitation  | +1 Style if your Move is danced from Open                                   | Open it up        |
 | song_003 | 3  | Cuerpo · Horns   | Catch the horns  | +1 Style if you play a Flourish                                             | Change the room   |
-| song_004 | 4  | Cuerpo · Horns   | Make it count    | +1 Style if your Move is worth 2+ Style                                     | Open it up        |
+| song_004 | 4  | Cuerpo · Horns   | Make it count    | +1 Style if your Move is worth 2+ Style                                     | Stay close        |
 | song_005 | 5  | Cuerpo · Verse 2 | Stay close       | +1 Connection if you play no Position card                                  | Stay close        |
 | song_006 | 6  | Cuerpo · Verse 2 | Hold the thread  | +1 Style if your Move is danced from the same position as the previous Move | Echo me           |
 | song_007 | 7  | Cuerpo · Horns   | Answer the horns | +1 Style if you play a Flourish                                             | Style it          |
@@ -174,17 +182,30 @@ answerer danced a Move — the basic never answers.
 
 | ID       | Name              | The ask (as the caller says it)                | Style |
 | -------- | ----------------- | ---------------------------------------------- | ----- |
-| call_001 | Stay with me      | dance a Move — any Move                        | 0     |
-| call_002 | Open it up        | dance your Move from Open or Half-Open         | 1     |
-| call_003 | Change the room   | change the position during your 8-count        | 3     |
-| call_004 | Echo me           | dance a Move I have already danced this phrase | 2     |
+| call_001 | Stay with me      | dance a Move — any Move                        | 1     |
+| call_002 | Open it up        | dance your Move from Open or Half-Open         | 2     |
+| call_003 | Change the room   | change the position during your 8-count        | 5     |
+| call_004 | Echo me           | dance a Move I have already danced this phrase | 5     |
 | call_005 | Stay close        | dance your Move from Closed or Half-Closed     | 4     |
-| call_006 | Style it          | include a Flourish                             | 4     |
-| call_007 | Show me something | dance a Move worth 3 Style or more             | 8     |
+| call_006 | Style it          | include a Flourish                             | 5     |
+| call_007 | Show me something | dance a Move worth 3 Style or more             | 4     |
 
 Shared values (content `rules.call`): in the pocket **+1 Style** · a dropped call
-**−1 Connection** · afinque bonus by link **+0 / +0 / +1 / +1 / +2**, cap 5, reset at
+**−2 Connection** · afinque bonus by link **+0 / +0 / +1 / +1 / +2**, cap 5, reset at
 every phrase ending.
+
+## Levels
+
+Three named sets of numbers (content `levels`, ids `lvl_001`–`lvl_003`). They are not cards.
+Social is the default, and prints the rules as they stand.
+
+| ID      | Name        | Starting Connection | An 8-count with no Move | A dropped call |
+| ------- | ----------- | ------------------- | ----------------------- | -------------- |
+| lvl_001 | Class Night | 4                   | free                    | −1 Connection  |
+| lvl_002 | Social      | 3                   | −1 Connection           | −2 Connection  |
+| lvl_003 | Showcase    | 3                   | −2 Connection           | −2 Connection  |
+
+At every level an 8-count that took the hold on an empty floor costs nothing (rulebook 6.3).
 
 ## Variant Full Decks (no-lessons game)
 
@@ -223,5 +244,5 @@ every phrase ending.
 | rec_001 Return to Basic       | 1      |
 
 All Style values, copy counts, song bonuses, and call values are tuning numbers, not
-settled ones: they live in content JSON, they were last re-measured on 2026-10-23, and
+settled ones: they live in content JSON, they were last re-measured on 2026-12-31, and
 they are the figures the couch gate is meant to argue with.

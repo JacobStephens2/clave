@@ -65,7 +65,7 @@ describe("snapshot refusal codes", () => {
       ).ok,
     ).toBe(true);
     expect(view.engineVersion).toBe(state.engineVersion);
-    expect(ENGINE_VERSION).toBe(7);
+    expect(ENGINE_VERSION).toBe(8);
   });
 
   it("omits an empty-floor card when any opening pair passes", () => {
@@ -169,7 +169,7 @@ describe("snapshot refusal codes", () => {
   });
 
   it("publishes floor guidance for a card added to the bundled content catalog", () => {
-    const move = content.cards.find(({ id }) => id === "mov_002")!;
+    const move = content.cards.find(({ id }) => id === "mov_003")!;
     const starter = content.decks.starter.find(({ cardId }) => cardId === move.id)!;
     const handSize = content.rules.handSize;
     const addedMove = { ...move, id: "mov_999" };

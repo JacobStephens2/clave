@@ -8,7 +8,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { content } from "@clave/content";
+import { contentForLevel, parseContentBytes, type ContentSet } from "@clave/content";
+import type { PlayerSnapshot, ResumeEnvelope, Role } from "@clave/engine";
+import { alternatives } from "../phrasing.js";
+import { knownLevel } from "../preferences.js";
 import { RUNGS } from "../rungs.js";
 import { useAppStore } from "../store.js";
 
@@ -22,23 +25,64 @@ interface RulesContextValue {
 
 const RulesContext = createContext<RulesContextValue | null>(null);
 
+/**
+ * The whole content a dance on screen is played with, for what a snapshot leaves out: from its
+ * own save, or from this app when a room plays the same content. Null when neither can say.
+ */
+function contentOnScreen(view: PlayerSnapshot, envelope: ResumeEnvelope | null): ContentSet | null {
+  if (envelope) return parseContentBytes(envelope.contentBytes);
+  const bundled = contentForLevel(knownLevel(view.rules.level?.id));
+  return bundled.contentHash === view.contentHash ? bundled.content : null;
+}
+
+/** "2 Open Position, Closed Position, …": one starter deck, in the order its content lists it. */
+function deckWords(book: ContentSet, role: Role): string {
+  const { starter, starterFollow } = book.decks;
+  return (role === "follow" ? (starterFollow ?? starter) : starter)
+    .map(({ cardId, count }) => {
+      const name = book.cards.find((card) => card.id === cardId)?.name ?? cardId;
+      return count > 1 ? `${count} × ${name}` : name;
+    })
+    .join(", ");
+}
+
 function RulesDialog({ onClose, section }: { onClose: () => void; section: string | null }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   // A dance on screen shows the numbers that game is being played with; the home screen shows
-  // the numbers this app ships with. The snapshot publishes only some of them.
-  const liveRules = useAppStore((state) => state.snapshot?.rules ?? null);
+  // the numbers of the level chosen there for the next one.
+  const view = useAppStore((state) => state.snapshot);
+  const envelope = useAppStore((state) => state.envelope);
+  const nextLevel = useAppStore((state) => state.nextLevel);
+  const book = useMemo(
+    () => (view ? contentOnScreen(view, envelope) : contentForLevel(knownLevel(nextLevel)).content),
+    [view, envelope, nextLevel],
+  );
+  const liveRules = view?.rules ?? null;
+  const content = book ?? contentForLevel(knownLevel(nextLevel)).content;
   const rules = content.rules;
+  const levelId = view ? view.rules.level?.id : content.level;
+  const level = content.levels?.find(({ id }) => id === levelId) ?? null;
   const phraseBonuses = liveRules?.phraseBonuses ?? rules.phraseBonuses;
   const ratings = liveRules?.ratings ?? rules.ratings;
   const lessonCosts = liveRules?.lessonCosts ?? rules.lessonCosts;
   const stumble = liveRules?.stumble ?? rules.stumble;
+  const startingConnection = liveRules?.initialConnection ?? rules.initialConnection;
+  // Null where an 8-count with no Move is free: Class Night, and every game stored before it cost.
+  const awkwardCost = liveRules
+    ? liveRules.awkwardConnectionCost
+    : (rules.awkwardConnectionCost ?? null);
+  const takenHoldFree = (liveRules ?? rules).awkwardFreeWhenHoldTaken === true;
+  const handSize = liveRules?.handSize ?? rules.handSize;
+  const styledPositions = (view?.cardCatalog ?? content.cards).filter(
+    (card) => card.type === "position" && card.moveStyle !== undefined,
+  );
   const songLength = liveRules?.songLength ?? content.song.cards.length;
   const phraseLength = liveRules?.phraseLength ?? songLength / 2;
   // Null in a game stored before the call existed: that dance simply has no calls in it.
   const call = liveRules ? liveRules.call : (rules.call ?? null);
   const callOptions = call ? [...call.options].sort((left, right) => left.style - right.style) : [];
-  const starterSize = content.decks.starter.reduce((total, entry) => total + entry.count, 0);
+  const starterSize = book?.decks.starter.reduce((total, entry) => total + entry.count, 0);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -55,6 +99,14 @@ function RulesDialog({ onClose, section }: { onClose: () => void; section: strin
     };
   }, [section]);
 
+  const noMoveSpared = [
+    ...(takenHoldFree ? ["took the hold on an empty floor"] : []),
+    ...(call ? ["dropped a call", "covered one with a Recovery"] : []),
+  ];
+  const noMoveCosts =
+    awkwardCost === null
+      ? ""
+      : ` An 8-count with no Move costs ${awkwardCost} Connection${noMoveSpared.length > 0 ? `, unless it ${alternatives(noMoveSpared)}` : ""}.`;
   // The five rungs in the order the rulebook prints them; `checkedAt` is the order the engine
   // tests them in, which is what the precedence line below reads out.
   const ladder: { rung: string; checkedAt: number; meaning: string }[] = [
@@ -78,8 +130,8 @@ function RulesDialog({ onClose, section }: { onClose: () => void; section: strin
       rung: RUNGS.awkward.word,
       checkedAt: 4,
       meaning: call
-        ? `You danced no Move—the basic, or a hold alone—or the call over you dropped. Afinque breaks, and a dropped call costs ${call.missConnectionCost} Connection.`
-        : "You danced no Move: the basic, or a hold alone.",
+        ? `You danced no Move—the basic, or a hold alone—or the call over you dropped. Afinque breaks, and a dropped call costs ${call.missConnectionCost} Connection.${noMoveCosts}`
+        : `You danced no Move: the basic, or a hold alone.${noMoveCosts}`,
     },
     ...(call
       ? [
@@ -124,10 +176,20 @@ function RulesDialog({ onClose, section }: { onClose: () => void; section: strin
         <>
           <ol>
             <li>Choose Lead and Follow. The Lead takes the first turn.</li>
-            <li>Each player begins with a {starterSize}-card starter deck.</li>
             <li>
-              Each player shuffles their full starter deck and draws {rules.handSize} cards. The
-              floor starts empty; the Lead chooses the first Position from their hand.
+              {book ? (
+                <>
+                  Each player begins with a {starterSize}-card starter deck
+                  {book.decks.starterFollow ? " of their own" : ""}. <strong>Lead:</strong>{" "}
+                  {deckWords(book, "lead")}. <strong>Follow:</strong> {deckWords(book, "follow")}.
+                </>
+              ) : (
+                "Each player begins with a starter deck."
+              )}
+            </li>
+            <li>
+              Each player shuffles their full starter deck and draws {handSize} cards. The floor
+              starts empty; the Lead chooses the first Position from their hand.
             </li>
             <li>
               If your hand has no matching Position and Move, you may mulligan your entire hand
@@ -135,8 +197,9 @@ function RulesDialog({ onClose, section }: { onClose: () => void; section: strin
             </li>
           </ol>
           <p>
-            Start at {rules.initialConnection} Connection, {rules.initialStyle} Style, and $
-            {rules.startingMoney} each.
+            Start at {startingConnection} Connection,{" "}
+            {liveRules?.initialStyle ?? rules.initialStyle} Style, and $
+            {liveRules?.startingMoney ?? rules.startingMoney} each.
           </p>
         </>
       ),
@@ -149,8 +212,9 @@ function RulesDialog({ onClose, section }: { onClose: () => void; section: strin
         <>
           <ol className="rules-turn-list">
             <li>
-              <strong>Hear the music.</strong> Gain ${rules.incomePerTurn} and reveal the next song
-              moment. Its condition can award a bonus this turn.
+              <strong>Hear the music.</strong> Gain $
+              {liveRules?.incomePerTurn ?? rules.incomePerTurn} and reveal the next song moment. Its
+              condition can award a bonus this turn.
             </li>
             <li>
               <strong>Dance.</strong> Play a Move matching the current Position. You may then play
@@ -173,7 +237,7 @@ function RulesDialog({ onClose, section }: { onClose: () => void; section: strin
             </li>
             <li>
               <strong>Clean up.</strong> Discard every card remaining in your hand, then draw a new
-              hand of {rules.handSize}. You cannot keep cards between turns.
+              hand of {handSize}. You cannot keep cards between turns.
             </li>
           </ol>
           <aside>
@@ -185,9 +249,13 @@ function RulesDialog({ onClose, section }: { onClose: () => void; section: strin
             </p>
           </aside>
           <p>
-            You may instead <strong>dance the basic</strong> and play nothing. Or stumble: lose{" "}
-            {stumble.defaultConnectionCost} Connection and clear the floor unless a Recovery card
-            reduces the cost. A surviving stumble still continues to lessons and mandatory cleanup.
+            You may instead <strong>dance the basic</strong> and play nothing
+            {awkwardCost === null
+              ? ""
+              : `, though an 8-count with no Move costs ${awkwardCost} Connection`}
+            . Or stumble: lose {stumble.defaultConnectionCost} Connection and clear the floor unless
+            a Recovery card reduces the cost. A surviving stumble still continues to lessons and
+            mandatory cleanup.
           </p>
         </>
       ),
@@ -202,7 +270,12 @@ function RulesDialog({ onClose, section }: { onClose: () => void; section: strin
             <dt>Position</dt>
             <dd>
               Where the couple is—Open, Closed, Half-Open, or Half-Closed. Positions score no Style
-              and may change only immediately after your Move, or as the hold.
+              by themselves and may change only immediately after your Move, or as the hold.
+              {styledPositions.map((card) =>
+                card.type === "position"
+                  ? ` A Move danced from ${card.position} earns ${card.moveStyle} more Style.`
+                  : null,
+              )}
             </dd>
           </div>
           <div>
@@ -250,7 +323,13 @@ function RulesDialog({ onClose, section }: { onClose: () => void; section: strin
             <strong>Nothing in hand matches?</strong>
             <p>
               The hold is the way out: set a room you can dance in instead of stumbling. Opening
-              with a Position and a matching Move together is still the stronger play.
+              with a Position and a matching Move together is still the stronger play
+              {awkwardCost === null
+                ? ""
+                : takenHoldFree
+                  ? `, but taking the hold on an empty floor costs no Connection, even with no Move after it. Adjusting the hold and dancing no Move costs ${awkwardCost} Connection`
+                  : `: a hold with no Move after it costs ${awkwardCost} Connection`}
+              .
             </p>
           </aside>
         </>
@@ -524,11 +603,11 @@ function RulesDialog({ onClose, section }: { onClose: () => void; section: strin
               8-counts
             </span>
             <span>
-              <strong>{rules.initialConnection}</strong>
+              <strong>{startingConnection}</strong>
               starting Connection
             </span>
             <span>
-              <strong>{rules.handSize}</strong>
+              <strong>{handSize}</strong>
               cards in hand
             </span>
             <span>
@@ -536,6 +615,15 @@ function RulesDialog({ onClose, section }: { onClose: () => void; section: strin
               normal play order
             </span>
           </div>
+
+          {level && (
+            <p className="rules-level">
+              <strong>
+                {view ? "This dance" : "Your next dance"} · {level.name}
+              </strong>{" "}
+              {level.description}
+            </p>
+          )}
 
           <nav className="rules-nav" aria-label="Rulebook sections">
             {sections.map((entry) => (

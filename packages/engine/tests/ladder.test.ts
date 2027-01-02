@@ -92,9 +92,9 @@ describe("the resolution ladder · rulebook §6.5", () => {
   it("records the Style each 8-count gained and the afinque it left behind", () => {
     const answered = followCount("call_002", ["mov_002"], danceFirst);
     const entry = answered.danceHistory.at(-1)!;
-    // A 1-Style Move, count 2's +1 Style from Open, the call's own 1 Style, and no afinque
+    // A 1-Style Move, count 2's +1 Style from Open, the call's own 2 Style, and no afinque
     // bonus on the first link.
-    expect(entry).toMatchObject({ styleGained: 3, afinqueAfter: 1, rung: "perfect" });
+    expect(entry).toMatchObject({ styleGained: 4, afinqueAfter: 1, rung: "perfect" });
     // The Lead's own 8-count: the Move alone, because calling gave up the song's bonus.
     expect(answered.danceHistory[0]).toMatchObject({
       rung: "clean",
@@ -103,7 +103,7 @@ describe("the resolution ladder · rulebook §6.5", () => {
     });
     expect(snapshotFor(answered, "lead", content).danceHistory.at(-1)).toMatchObject({
       rung: "perfect",
-      styleGained: 3,
+      styleGained: 4,
       afinqueAfter: 1,
     });
   });

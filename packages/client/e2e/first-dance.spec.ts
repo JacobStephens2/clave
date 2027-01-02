@@ -6,7 +6,7 @@ const choose = (page: Page, name: RegExp) => page.getByRole("button", { name }).
 
 async function openFloor(page: Page) {
   await choose(page, /Open Position/);
-  await choose(page, /Follow Left Turn/);
+  await choose(page, /Lead Left Turn/);
   await expect(page.getByRole("heading", { name: /Claim the bonus/ })).toBeVisible();
 }
 
@@ -26,13 +26,11 @@ test("rehearses both endings without replacing the real dance", async ({ page })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
-  await choose(page, /Cross Body Lead/);
-  await expect(page.getByRole("status")).toContainText("Needs Closed");
   await choose(page, /Follow Right Turn/);
   await choose(page, /Claim song bonus/);
   await expect(page.getByRole("heading", { name: "Perfect answer!" })).toBeVisible();
   await expect(page.locator(".practice-finish")).toContainText(
-    "4 Style · 4 Connection · 1 afinque",
+    "5 Style · 3 Connection · 1 afinque",
   );
   await choose(page, /Try a different ending/);
   await openFloor(page);
@@ -42,9 +40,9 @@ test("rehearses both endings without replacing the real dance", async ({ page })
   await choose(page, /Hand Twist/);
   await choose(page, /Claim song bonus/);
   await expect(page.locator(".practice-finish")).toContainText(
-    "4 Style · 5 Connection · 0 afinque",
+    "4 Style · 4 Connection · 0 afinque",
   );
-  await expect(page.locator(".practice-finish")).toContainText("Last try · 4 Style");
+  await expect(page.locator(".practice-finish")).toContainText("Last try · 5 Style");
   await choose(page, /Choose a game/);
   await expect(page.getByRole("button", { name: /First dance/ })).toBeFocused();
   expect(await save()).toEqual(before);
@@ -63,7 +61,7 @@ test("the basic can drop a call in rehearsal", async ({ page }) => {
 });
 
 test("points to the opening pair even with a mismatched hold available", async ({ page }) => {
-  await seedDeal(page, testSeed(151));
+  await seedDeal(page, testSeed(73));
   await page.goto("/");
   await choose(page, /Pass & play/);
   for (const role of [/I’m the Lead/, /I’m the Follow/]) {
@@ -71,7 +69,7 @@ test("points to the opening pair even with a mismatched hold available", async (
     await choose(page, /Keep this hand/);
   }
   await choose(page, /I’m the Lead/);
-  await expect(page.locator(".dance-step-note")).toContainText("Open Position → Follow Left Turn");
+  await expect(page.locator(".dance-step-note")).toContainText("Open Position → Lead Left Turn");
   await expect(page.locator(".hand-scroll [data-alternative=true] h4")).toHaveText(
     "Closed Position",
   );

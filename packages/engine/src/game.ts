@@ -89,6 +89,7 @@ const emptyTurnDance = (): TurnDance => ({
   callStyle: 0,
   hold: null,
   rung: "pending",
+  lessonOnTop: null,
 });
 
 const emptyPhrase = (number: PhraseStats["number"]): PhraseStats => ({
@@ -141,7 +142,11 @@ export function createGame(options: CreateGameOptions): GameState {
     ids.map((cardId) => ({ instanceId: `${role}-${nextInstance++}`, cardId, owner: role }));
 
   const makePlayer = (role: Role): PlayerState => {
-    const instances = makeInstances(role, expanded(contentSet.decks.starter));
+    const { starter, starterFollow } = contentSet.decks;
+    const instances = makeInstances(
+      role,
+      expanded(role === "follow" ? (starterFollow ?? starter) : starter),
+    );
     const shuffled = shuffledBy(stream, instances, `starter-${role}`);
     return {
       role,
@@ -202,6 +207,7 @@ export function createGame(options: CreateGameOptions): GameState {
     turnDance: emptyTurnDance(),
     signal: null,
     call: null,
+    justLearned: { lead: null, follow: null },
     log: [
       {
         sequence: 0,
@@ -276,6 +282,12 @@ function positionFor(contentSet: ContentSet, instance: CardInstance): Position {
   const definition = card(contentSet, instance.cardId);
   fail(definition.type === "position", "NOT_A_POSITION", "Choose a Position card.");
   return definition.position;
+}
+
+/** The extra Style a Move earns for being danced from this Position card. */
+function positionStyleOf(contentSet: ContentSet, instance: CardInstance): number {
+  const definition = card(contentSet, instance.cardId);
+  return definition.type === "position" ? (definition.moveStyle ?? 0) : 0;
 }
 
 function moveFor(contentSet: ContentSet, instance: CardInstance): MoveCard {
@@ -429,10 +441,12 @@ function recordMove(
   moveInstance: CardInstance,
   fromPosition: Position,
   definition: MoveCard,
+  positionStyle: number,
 ): void {
   discardMoveLayer(state);
   state.table.move = { card: moveInstance, dancedFrom: fromPosition };
-  addStyle(state, definition.style);
+  addStyle(state, definition.style + positionStyle);
+  // The printed Style alone: the Position's extra never makes a Move "worth 3 Style".
   state.turnDance.moveCardId = definition.id;
   state.turnDance.moveStyle = definition.style;
   state.turnDance.fromPosition = fromPosition;
@@ -453,6 +467,8 @@ function recordMove(
     `${roleName(role)} danced ${definition.name} for ${definition.style} Style.`,
     role,
   );
+  if (positionStyle > 0)
+    log(state, "dance", `Dancing from ${fromPosition} adds ${positionStyle} Style.`, role);
 }
 
 interface BonusContext {
@@ -697,11 +713,25 @@ function makeCall(state: GameState, role: Role, contentSet: ContentSet, callId: 
 }
 
 /**
+ * What this 8-count costs for ending with no Move danced, or 0. A stumble has its own price, a
+ * covered call covers the whole 8-count, and a dropped call's cost is never charged on top. Where
+ * the content says so, taking the hold on a floor that was empty when the 8-count began is free
+ * too: `hold` remembers that floor, which the Position has covered by now.
+ */
+function awkwardCost({ turnDance: turn }: GameState, contentSet: ContentSet): number {
+  const tookHold = contentSet.rules.awkwardFreeWhenHoldTaken === true && turn.hold === "taken";
+  const spared =
+    tookHold || turn.moveCardId !== null || turn.stumbled || turn.callDropped || turn.callCovered;
+  return spared ? 0 : (contentSet.rules.awkwardConnectionCost ?? 0);
+}
+
+/**
  * The end of an 8-count, in the order the rules resolve it (rulebook §7.1): the call standing
  * over it is judged first, because the song card's `answeredCall` bonus asks that question;
  * then the 8-count's own song card pays, or a new call takes its place; then the call standing
  * over it is settled — the Style an answer earns, or the Connection a drop costs, which the
- * song card's own Connection is therefore already in hand to cover; then the rung it ended on.
+ * song card's own Connection is therefore already in hand to cover — or, with no call dropped,
+ * the Connection an 8-count with no Move costs; then the rung it ended on.
  */
 function finishDance(
   state: GameState,
@@ -713,13 +743,18 @@ function finishDance(
   // `songBonusFor` holds the rest of the rule: neither the hold nor a stumble turns a face.
   const songBonus = callId === null ? applySongBonus(state, role, contentSet) : null;
   if (standing) applyCallOutcome(state, role, contentSet, standing);
+  const cost = awkwardCost(state, contentSet);
+  if (cost > 0) {
+    addConnection(state, -cost, contentSet);
+    log(state, "dance", `The 8-count goes by without a Move: −${cost} Connection.`, role);
+  }
+  // The basic, or a hold alone: nothing was danced, so the run of answered calls ends here.
+  if (state.turnDance.moveCardId === null) breakAfinque(state);
   if (state.shared.connection === 0) {
     endInConnectionLoss(state, role, contentSet, songBonus);
     return;
   }
   if (callId !== null) makeCall(state, role, contentSet, callId);
-  // The basic, or a hold alone: nothing was danced, so the run of answered calls ends here.
-  if (state.turnDance.moveCardId === null) breakAfinque(state);
   recordDanceCombo(state, role, contentSet, songBonus);
   state.turnDance.canTransition = false;
   state.phase = "lesson";
@@ -959,7 +994,14 @@ function checkPlayOpen(
     state.table.position = removeFromHand(player, positionInstanceId);
     state.turnDance.positionsPlayed += 1;
     state.turnDance.cardsPlayed += 1;
-    recordMove(state, role, removeFromHand(player, moveInstanceId), position, move);
+    recordMove(
+      state,
+      role,
+      removeFromHand(player, moveInstanceId),
+      position,
+      move,
+      positionStyleOf(contentSet, positionInstance),
+    );
   };
 }
 
@@ -974,6 +1016,7 @@ function checkPlayMove(
   fail(state.turnDance.moveCardId === null, "MOVE_LIMIT", "Only one Move may be played per turn.");
   const move = moveFor(contentSet, instanceFromHand(state.players[role], moveInstanceId));
   const fromPosition = positionFor(contentSet, state.table.position);
+  const positionStyle = positionStyleOf(contentSet, state.table.position);
   fail(
     moveMatches(move, fromPosition),
     "POSITION_MISMATCH",
@@ -986,6 +1029,7 @@ function checkPlayMove(
       removeFromHand(state.players[role], moveInstanceId),
       fromPosition,
       move,
+      positionStyle,
     );
   };
 }
@@ -1271,8 +1315,10 @@ function checkBuyLesson(
     player.money -= cost;
     const learned = newOwnedInstance(state, role, cardId);
     // You just learned it and you want to use it, so a private lesson is your next draw.
-    if (contentSet.rules.lessonToDrawTop?.[source]) player.drawPile.unshift(learned);
-    else player.discardPile.push(learned);
+    if (contentSet.rules.lessonToDrawTop?.[source]) {
+      player.drawPile.unshift(learned);
+      state.turnDance.lessonOnTop = cardId;
+    } else player.discardPile.push(learned);
     state.turnDance.boughtLesson = true;
     log(state, "lesson", `${roleName(role)} learns ${lesson.name}.`, role);
   };
@@ -1327,6 +1373,7 @@ function checkEndLesson(
     player.discardPile.push(...player.hand);
     player.hand = [];
     drawToHand(state, role, contentSet);
+    state.justLearned[role] = state.turnDance.lessonOnTop;
     state.signal = null;
     endPhraseOrTurn(state, role, contentSet);
   };

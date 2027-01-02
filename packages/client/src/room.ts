@@ -23,12 +23,13 @@ export interface RoomView {
 type RoomSocket = Pick<WebSocket, "addEventListener" | "send" | "close" | "readyState">;
 
 export interface RoomTransport {
-  request(role: Role, code?: string): Promise<Partial<OnlineSeat>>;
+  /** Joins the room with this code, or creates one at this level when there is no code. */
+  request(role: Role, code?: string, level?: string): Promise<Partial<OnlineSeat>>;
   connect(): RoomSocket;
 }
 
 export const browserRooms: RoomTransport = {
-  async request(role, code) {
+  async request(role, code, level) {
     const path =
       code === undefined
         ? "/api/rooms"
@@ -36,7 +37,7 @@ export const browserRooms: RoomTransport = {
     const response = await fetch(path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role }),
+      body: JSON.stringify({ role, level }),
     });
     const body = (await response.json()) as Partial<OnlineSeat> & { error?: string };
     if (!response.ok) throw new Error(body.error ?? requestFailure(code));
@@ -182,12 +183,12 @@ export function createRoom(transport: RoomTransport, publish: (update: Partial<R
     });
   }
 
-  async function request(role: Role, code?: string) {
+  async function request(role: Role, code?: string, level?: string) {
     const choice = Symbol();
     pending = choice;
     publish({ error: null });
     try {
-      const response = await transport.request(role, code);
+      const response = await transport.request(role, code, level);
       if (pending !== choice) return;
       const seat = seatFrom(response);
       if (!seat) throw new Error(requestFailure(code));
@@ -218,7 +219,7 @@ export function createRoom(transport: RoomTransport, publish: (update: Partial<R
   }
 
   return {
-    create: (role: Role) => request(role),
+    create: (role: Role, level?: string) => request(role, undefined, level),
     join: (code: string, role: Role) => request(role, code),
     hasSavedSeat: () => Boolean(readOnlineSeat()),
     resume() {

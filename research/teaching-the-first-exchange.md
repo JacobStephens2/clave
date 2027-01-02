@@ -32,6 +32,8 @@ when it is available.
 
 ## A reproducible choice for two partners
 
+_Superseded: this deal and its scores are from the rules before the 2026-12-31 rulings; the First dance now uses testSeed(73)._
+
 I ran both paths through [the engine](../packages/engine/src/game.ts) with
 [testSeed(151)](../packages/client/tests/test-seed.ts) and the default
 [song](../packages/content/src/data/song-lloraras.json). Confirm both hands.

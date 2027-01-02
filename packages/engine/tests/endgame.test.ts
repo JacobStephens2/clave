@@ -1,22 +1,25 @@
-import { content } from "@clave/content";
 import { describe, expect, it } from "vitest";
 import { legalActions, snapshotFor, type GameState } from "../src/index.js";
-import { applyOk, finishTurn, playBasicGame, readyGame } from "./helpers.js";
+import { applyOk, classNight, finishTurn, playBasicGame, readyGame, testSeed } from "./helpers.js";
 
-/** A whole song danced with all the talking the game allows: three signals and a lesson a turn. */
+/** A whole Class Night song danced with all the talking the game allows: three signals and a lesson a turn. */
 function talkativeGame(): GameState {
-  let state = readyGame();
+  let state = readyGame(testSeed(42), classNight);
   while (state.status === "playing") {
     const role = state.activeRole;
     for (const instance of state.players[role].hand.slice(0, 3))
-      state = applyOk(state, { type: "SIGNAL_CARD", role, instanceId: instance.instanceId });
-    state = applyOk(state, { type: "END_DANCE", role, callId: null });
+      state = applyOk(
+        state,
+        { type: "SIGNAL_CARD", role, instanceId: instance.instanceId },
+        classNight,
+      );
+    state = applyOk(state, { type: "END_DANCE", role, callId: null }, classNight);
     if (state.status !== "playing") break;
-    const lesson = legalActions(state, role, content).find(
+    const lesson = legalActions(state, role, classNight).find(
       (action) => action.type === "BUY_LESSON" && action.source === "beginner",
     );
-    if (lesson) state = applyOk(state, lesson);
-    state = applyOk(state, { type: "END_LESSON", role });
+    if (lesson) state = applyOk(state, lesson, classNight);
+    state = applyOk(state, { type: "END_LESSON", role }, classNight);
   }
   return state;
 }
@@ -46,9 +49,9 @@ describe("end of dance · rulebook §10", () => {
     expect(state.status).toBe("completed");
     // A song this talkative outgrows the window the snapshot carries while it is being danced.
     expect(state.log.length).toBeGreaterThan(80);
-    expect(snapshotFor({ ...state, status: "playing" }, "lead", content).log).toHaveLength(80);
+    expect(snapshotFor({ ...state, status: "playing" }, "lead", classNight).log).toHaveLength(80);
     // The end screen recaps the whole song from its own sentences, and is published once.
-    const view = snapshotFor(state, "lead", content);
+    const view = snapshotFor(state, "lead", classNight);
     expect(view.log).toEqual(state.log);
     expect(view.log[0]?.sequence).toBe(0);
   });
